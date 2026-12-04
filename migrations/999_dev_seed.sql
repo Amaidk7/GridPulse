@@ -17,3 +17,10 @@ FROM generate_series(1, 10) AS n;
 -- 2 connectors per station
 INSERT INTO connectors (station_id, connector_no)
 SELECT s.id, c FROM stations s CROSS JOIN generate_series(1, 2) AS c;
+
+
+
+-- Test RFID tags: TAG-DRIVER-1 chalega, TAG-BLOCKED refuse hoga
+INSERT INTO id_tags (tenant_id, id_tag_hash, status) VALUES
+ ('11111111-1111-1111-1111-111111111111', encode(sha256('TAG-DRIVER-1'::bytea), 'hex'), 'Accepted'),
+ ('11111111-1111-1111-1111-111111111111', encode(sha256('TAG-BLOCKED'::bytea), 'hex'), 'Blocked');

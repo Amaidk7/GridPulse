@@ -45,7 +45,9 @@ func main() {
 		}
 		_, _ = w.Write([]byte("ready"))
 	})
+	
 	mux.HandleFunc("GET /api/v1/stations", httpapi.ListStations(pool, logger))
+	mux.HandleFunc("GET /api/v1/sessions", httpapi.ListSessions(pool, logger))
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

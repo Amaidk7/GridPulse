@@ -16,6 +16,9 @@ import (
 	"github.com/Amaidk7/gridpulse/internal/ocpp/connection"
 	"github.com/Amaidk7/gridpulse/internal/ocpp/handlers"
 	"github.com/Amaidk7/gridpulse/internal/station"
+	"github.com/Amaidk7/gridpulse/internal/connector"
+	"github.com/Amaidk7/gridpulse/internal/idtag"
+	"github.com/Amaidk7/gridpulse/internal/session"
 )
 
 func main() {
@@ -41,6 +44,9 @@ func main() {
 		Stations: repo,
 		Handler: &handlers.Handler{
 			Stations:          repo,
+			Connectors:        connector.NewRepo(pool),
+			IDTags:            idtag.NewRepo(pool),
+			Sessions:          session.NewRepo(pool),
 			HeartbeatInterval: cfg.HeartbeatIntervalSeconds,
 			Log:               logger,
 		},

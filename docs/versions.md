@@ -1,6 +1,5 @@
-# Versions used
-- Go: <jo go version ne bataya>
+- Go: go1.27.4
 - PostgreSQL image: postgres:16-alpine
 - Redis image: redis:7-alpine
 - Kafka image: apache/kafka:3.9.0
-- franz-go: <jo go list ne bataya>
+- franz-go: v1.22.4

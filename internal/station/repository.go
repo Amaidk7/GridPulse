@@ -8,7 +8,11 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Amaidk7/gridpulse/internal/events"
+	"github.com/Amaidk7/gridpulse/internal/outbox"
 )
 
 var ErrUnauthorized = errors.New("station unauthorized")
@@ -28,8 +32,6 @@ func HashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Authenticate checks the station code + password. Passwords are never stored,
-// only their hash, and the comparison is constant-time.
 func (r *Repo) Authenticate(ctx context.Context, code, token string) (*Station, error) {
 	rows, err := r.db.Query(ctx,
 		`SELECT id, tenant_id, auth_token_hash FROM stations WHERE station_code = $1`, code)
@@ -60,13 +62,32 @@ func (r *Repo) Authenticate(ctx context.Context, code, token string) (*Station, 
 	return found, nil
 }
 
-func (r *Repo) RecordBoot(ctx context.Context, id uuid.UUID, vendor, model, firmware string) error {
-	_, err := r.db.Exec(ctx, `
-		UPDATE stations
-		SET vendor = $2, model = $3, firmware = NULLIF($4, ''),
-		    connection_status = 'online', last_seen_at = now()
-		WHERE id = $1`, id, vendor, model, firmware)
-	return err
+// RecordBoot: station update + outbox event, ek hi transaction mein.
+func (r *Repo) RecordBoot(ctx context.Context, st *Station, vendor, model, firmware string) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			UPDATE stations
+			SET vendor = $2, model = $3, firmware = NULLIF($4, ''),
+			    connection_status = 'online', last_seen_at = now()
+			WHERE id = $1`, st.ID, vendor, model, firmware); err != nil {
+			return err
+		}
+		return outbox.Insert(ctx, tx, outbox.Event{
+			Topic:         events.TopicStationLifecycle,
+			Key:           st.ID.String(),
+			TenantID:      st.TenantID,
+			AggregateType: "station",
+			AggregateID:   st.ID,
+			EventType:     events.StationBootAccepted,
+			Payload: events.StationBootAcceptedPayload{
+				StationID:   st.ID.String(),
+				StationCode: st.Code,
+				Vendor:      vendor,
+				Model:       model,
+				Firmware:    firmware,
+			},
+		})
+	})
 }
 
 func (r *Repo) Touch(ctx context.Context, id uuid.UUID) error {

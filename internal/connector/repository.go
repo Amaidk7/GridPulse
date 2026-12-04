@@ -8,6 +8,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Amaidk7/gridpulse/internal/events"
+	"github.com/Amaidk7/gridpulse/internal/outbox"
 )
 
 var ErrUnknownConnector = errors.New("unknown connector")
@@ -19,13 +22,13 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 type Change struct {
 	Old      string
 	New      string
-	Expected bool // false = unexpected transition (audit mein flag hota hai)
-	Changed  bool // false = kuch badla hi nahi (duplicate/stale message)
-	Stale    bool // true = purana timestamp, ignore kiya
+	Expected bool
+	Changed  bool
+	Stale    bool
 }
 
-// ApplyStatus ek hi transaction mein: row lock -> transition check -> update -> audit entry.
-func (r *Repo) ApplyStatus(ctx context.Context, stationID uuid.UUID, connectorNo int,
+// ApplyStatus: row lock -> transition check -> update -> audit -> outbox event, ek hi tx mein.
+func (r *Repo) ApplyStatus(ctx context.Context, tenantID, stationID uuid.UUID, connectorNo int,
 	newStatus, errorCode string, occurredAt time.Time) (Change, error) {
 
 	var ch Change
@@ -45,7 +48,6 @@ func (r *Repo) ApplyStatus(ctx context.Context, stationID uuid.UUID, connectorNo
 			return err
 		}
 
-		// Late-arriving purana message naye status ko overwrite na kare
 		if updatedAt != nil && occurredAt.Before(*updatedAt) {
 			ch = Change{Old: oldStatus, New: oldStatus, Expected: true, Stale: true}
 			return nil
@@ -69,12 +71,31 @@ func (r *Repo) ApplyStatus(ctx context.Context, stationID uuid.UUID, connectorNo
 			WHERE id = $1`, id, newStatus, errorCode, occurredAt); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			INSERT INTO connector_status_history
 			    (connector_id, station_id, old_status, new_status, error_code, expected, occurred_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			id, stationID, oldStatus, newStatus, errorCode, expected, occurredAt)
-		return err
+			id, stationID, oldStatus, newStatus, errorCode, expected, occurredAt); err != nil {
+			return err
+		}
+		return outbox.Insert(ctx, tx, outbox.Event{
+			Topic:         events.TopicConnectorStatus,
+			Key:           stationID.String() + ":" + id.String(),
+			TenantID:      tenantID,
+			AggregateType: "connector",
+			AggregateID:   id,
+			EventType:     events.ConnectorStatusChanged,
+			OccurredAt:    occurredAt,
+			Payload: events.ConnectorStatusChangedPayload{
+				StationID:   stationID.String(),
+				ConnectorID: id.String(),
+				ConnectorNo: connectorNo,
+				OldStatus:   oldStatus,
+				NewStatus:   newStatus,
+				ErrorCode:   errorCode,
+				Expected:    expected,
+			},
+		})
 	})
 	return ch, err
 }

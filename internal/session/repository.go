@@ -8,6 +8,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Amaidk7/gridpulse/internal/events"
+	"github.com/Amaidk7/gridpulse/internal/outbox"
 )
 
 var (
@@ -23,15 +26,15 @@ func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 
 type StartResult struct {
 	TransactionID int
-	Duplicate     bool // same message dobara aaya, purana transactionId wapas diya
-	ConcurrentTx  bool // connector par pehle se alag active session hai
+	Duplicate     bool
+	ConcurrentTx  bool
 }
 
 func (r *Repo) Start(ctx context.Context, tenantID, stationID uuid.UUID, connectorNo int,
 	idTagHash string, meterStart int, startedAt time.Time) (StartResult, error) {
 
 	var res StartResult
-	startedAt = startedAt.UTC().Truncate(time.Microsecond) // Postgres microsecond tak rakhta hai
+	startedAt = startedAt.UTC().Truncate(time.Microsecond)
 
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		var connID uuid.UUID
@@ -45,23 +48,41 @@ func (r *Repo) Start(ctx context.Context, tenantID, stationID uuid.UUID, connect
 			return err
 		}
 
-		// Atomic insert: agar active session pehle se hai to partial unique index rok deta hai
+		var sessionID uuid.UUID
 		err = tx.QueryRow(ctx, `
 			INSERT INTO charging_sessions
 			    (tenant_id, station_id, connector_id, id_tag_hash, started_at, start_wh, status)
 			VALUES ($1, $2, $3, $4, $5, $6, 'Started')
 			ON CONFLICT (station_id, connector_id) WHERE status IN ('Started', 'Metering')
 			DO NOTHING
-			RETURNING transaction_id`,
-			tenantID, stationID, connID, idTagHash, startedAt, meterStart).Scan(&res.TransactionID)
+			RETURNING id, transaction_id`,
+			tenantID, stationID, connID, idTagHash, startedAt, meterStart).Scan(&sessionID, &res.TransactionID)
 		if err == nil {
-			return nil // naya session ban gaya
+			// Naya session bana: event usi tx mein likho
+			return outbox.Insert(ctx, tx, outbox.Event{
+				Topic:         events.TopicChargingSession,
+				Key:           sessionID.String(),
+				TenantID:      tenantID,
+				AggregateType: "charging_session",
+				AggregateID:   sessionID,
+				EventType:     events.SessionStarted,
+				OccurredAt:    startedAt,
+				Payload: events.SessionStartedPayload{
+					SessionID:     sessionID.String(),
+					TransactionID: res.TransactionID,
+					StationID:     stationID.String(),
+					ConnectorID:   connID.String(),
+					ConnectorNo:   connectorNo,
+					StartWh:       meterStart,
+					StartedAt:     startedAt,
+				},
+			})
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 
-		// Conflict: dekho ye duplicate message hai ya sach mein doosra session
+		// Conflict: duplicate message hai ya sach mein doosra session?
 		var exTx, exStart int
 		var exAt time.Time
 		var exTag string
@@ -75,7 +96,7 @@ func (r *Repo) Start(ctx context.Context, tenantID, stationID uuid.UUID, connect
 		}
 		if exStart == meterStart && exAt.Equal(startedAt) && exTag == idTagHash {
 			res.TransactionID = exTx
-			res.Duplicate = true
+			res.Duplicate = true // duplicate: koi naya event nahi
 		} else {
 			res.ConcurrentTx = true
 		}
@@ -100,7 +121,7 @@ type RecordResult struct {
 	Anomalies  int
 }
 
-func (r *Repo) RecordSamples(ctx context.Context, stationID uuid.UUID, connectorNo int,
+func (r *Repo) RecordSamples(ctx context.Context, tenantID, stationID uuid.UUID, connectorNo int,
 	txID *int, samples []Sample) (RecordResult, error) {
 
 	var res RecordResult
@@ -116,7 +137,6 @@ func (r *Repo) RecordSamples(ctx context.Context, stationID uuid.UUID, connector
 			return err
 		}
 
-		// Session sirf isi station ka dhundho (station A, station B ke transaction mein likh na sake)
 		var sessionID *uuid.UUID
 		if txID != nil {
 			var id uuid.UUID
@@ -127,12 +147,12 @@ func (r *Repo) RecordSamples(ctx context.Context, stationID uuid.UUID, connector
 			case err == nil:
 				sessionID = &id
 			case errors.Is(err, pgx.ErrNoRows):
-				// session nahi mila: sample phir bhi session_id NULL ke saath save hoga
 			default:
 				return err
 			}
 		}
 
+		var inserted []events.SamplePayload
 		for _, s := range samples {
 			anomaly := s.Value < 0
 			if !anomaly && sessionID != nil && s.Measurand == EnergyRegister {
@@ -144,7 +164,7 @@ func (r *Repo) RecordSamples(ctx context.Context, stationID uuid.UUID, connector
 					*sessionID, EnergyRegister, s.SampledAt).Scan(&prev)
 				switch {
 				case err == nil:
-					anomaly = s.Value < prev // cumulative meter peeche nahi jana chahiye
+					anomaly = s.Value < prev
 				case errors.Is(err, pgx.ErrNoRows):
 				default:
 					return err
@@ -168,15 +188,43 @@ func (r *Repo) RecordSamples(ctx context.Context, stationID uuid.UUID, connector
 			if anomaly {
 				res.Anomalies++
 			}
+			inserted = append(inserted, events.SamplePayload{
+				SampledAt: s.SampledAt.UTC(), Measurand: s.Measurand, Phase: s.Phase,
+				Unit: s.Unit, Value: s.Value, Anomaly: anomaly,
+			})
 		}
 
-		if sessionID != nil && res.Inserted > 0 {
-			_, err = tx.Exec(ctx,
-				`UPDATE charging_sessions SET status = 'Metering' WHERE id = $1 AND status = 'Started'`,
-				*sessionID)
-			return err
+		if len(inserted) == 0 {
+			return nil // sab duplicate the: koi event nahi
 		}
-		return nil
+
+		key, aggType, aggID := connID.String(), "connector", connID
+		var sessionIDStr *string
+		if sessionID != nil {
+			if _, err := tx.Exec(ctx,
+				`UPDATE charging_sessions SET status = 'Metering' WHERE id = $1 AND status = 'Started'`,
+				*sessionID); err != nil {
+				return err
+			}
+			sid := sessionID.String()
+			sessionIDStr = &sid
+			key, aggType, aggID = sid, "charging_session", *sessionID
+		}
+		return outbox.Insert(ctx, tx, outbox.Event{
+			Topic:         events.TopicChargingSession,
+			Key:           key,
+			TenantID:      tenantID,
+			AggregateType: aggType,
+			AggregateID:   aggID,
+			EventType:     events.MeterSampleRecorded,
+			Payload: events.MeterSampleRecordedPayload{
+				SessionID:   sessionIDStr,
+				StationID:   stationID.String(),
+				ConnectorID: connID.String(),
+				ConnectorNo: connectorNo,
+				Samples:     inserted,
+			},
+		})
 	})
 	return res, err
 }
@@ -189,18 +237,20 @@ type StopResult struct {
 	EnergyWh  *int
 }
 
-func (r *Repo) Stop(ctx context.Context, stationID uuid.UUID, txID, meterStop int,
+func (r *Repo) Stop(ctx context.Context, tenantID, stationID uuid.UUID, txID, meterStop int,
 	stoppedAt time.Time, reason string) (StopResult, error) {
 
 	var res StopResult
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		var id uuid.UUID
+		var id, connID uuid.UUID
 		var status string
-		var startWh int
+		var startWh, connectorNo int
 		err := tx.QueryRow(ctx, `
-			SELECT id, status, start_wh FROM charging_sessions
-			WHERE transaction_id = $1 AND station_id = $2
-			FOR UPDATE`, txID, stationID).Scan(&id, &status, &startWh)
+			SELECT cs.id, cs.status, cs.start_wh, cs.connector_id, c.connector_no
+			FROM charging_sessions cs
+			JOIN connectors c ON c.id = cs.connector_id
+			WHERE cs.transaction_id = $1 AND cs.station_id = $2
+			FOR UPDATE OF cs`, txID, stationID).Scan(&id, &status, &startWh, &connID, &connectorNo)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrUnknownTransaction
 		}
@@ -208,7 +258,7 @@ func (r *Repo) Stop(ctx context.Context, stationID uuid.UUID, txID, meterStop in
 			return err
 		}
 		if status == "Stopped" {
-			res.Duplicate = true // pehle se band hai, kuch mat badlo
+			res.Duplicate = true // duplicate: koi naya event nahi
 			return nil
 		}
 
@@ -221,12 +271,34 @@ func (r *Repo) Stop(ctx context.Context, stationID uuid.UUID, txID, meterStop in
 			res.Anomaly = true
 		}
 
-		_, err = tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			UPDATE charging_sessions
 			SET status = 'Stopped', stopped_at = $2, stop_wh = $3,
 			    energy_wh = $4, meter_anomaly = $5, stop_reason = $6
-			WHERE id = $1`, id, stoppedAt, meterStop, energyArg, !ok, reason)
-		return err
+			WHERE id = $1`, id, stoppedAt, meterStop, energyArg, !ok, reason); err != nil {
+			return err
+		}
+		return outbox.Insert(ctx, tx, outbox.Event{
+			Topic:         events.TopicChargingSession,
+			Key:           id.String(),
+			TenantID:      tenantID,
+			AggregateType: "charging_session",
+			AggregateID:   id,
+			EventType:     events.SessionStopped,
+			OccurredAt:    stoppedAt,
+			Payload: events.SessionStoppedPayload{
+				SessionID:     id.String(),
+				TransactionID: txID,
+				StationID:     stationID.String(),
+				ConnectorID:   connID.String(),
+				ConnectorNo:   connectorNo,
+				StopWh:        meterStop,
+				EnergyWh:      energyArg,
+				MeterAnomaly:  !ok,
+				Reason:        reason,
+				StoppedAt:     stoppedAt.UTC(),
+			},
+		})
 	})
 	return res, err
 }

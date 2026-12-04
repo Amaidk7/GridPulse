@@ -15,6 +15,7 @@ import (
 	"github.com/Amaidk7/gridpulse/internal/ocpp/frame"
 	"github.com/Amaidk7/gridpulse/internal/session"
 	"github.com/Amaidk7/gridpulse/internal/station"
+	"github.com/Amaidk7/gridpulse/internal/outbox"
 )
 
 type Handler struct {
@@ -28,6 +29,7 @@ type Handler struct {
 
 // HandleCall station ka CALL leta hai aur wapas bhejne wale bytes return karta hai.
 func (h *Handler) HandleCall(ctx context.Context, st *station.Station, f *frame.Frame) []byte {
+	ctx = outbox.WithCorrelationID(ctx, f.ID)
 	switch f.Action {
 	case "BootNotification":
 		return h.boot(ctx, st, f)
@@ -56,7 +58,7 @@ func (h *Handler) boot(ctx context.Context, st *station.Station, f *frame.Frame)
 		req.ChargePointVendor == "" || req.ChargePointModel == "" {
 		return violation(f.ID, "invalid BootNotification payload")
 	}
-	if err := h.Stations.RecordBoot(ctx, st.ID, req.ChargePointVendor, req.ChargePointModel, req.FirmwareVersion); err != nil {
+	if err := h.Stations.RecordBoot(ctx, st, req.ChargePointVendor, req.ChargePointModel, req.FirmwareVersion); err != nil {
 		h.Log.Error("record boot failed", "station", st.Code, "err", err)
 		return internalErr(f.ID)
 	}
@@ -101,7 +103,7 @@ func (h *Handler) statusNotification(ctx context.Context, st *station.Station, f
 		return result(f.ID, actions.EmptyResp{})
 	}
 
-	ch, err := h.Connectors.ApplyStatus(ctx, st.ID, req.ConnectorID, req.Status, req.ErrorCode, occurredAt)
+	ch, err := h.Connectors.ApplyStatus(ctx, st.TenantID, st.ID, req.ConnectorID, req.Status, req.ErrorCode, occurredAt)
 	switch {
 	case errors.Is(err, connector.ErrUnknownConnector):
 		return constraint(f.ID, "unknown connectorId")
@@ -233,7 +235,7 @@ func (h *Handler) meterValues(ctx context.Context, st *station.Station, f *frame
 		return violation(f.ID, "too many sampled values")
 	}
 
-	res, err := h.Sessions.RecordSamples(ctx, st.ID, req.ConnectorID, req.TransactionID, samples)
+	res, err := h.Sessions.RecordSamples(ctx, st.TenantID, st.ID, req.ConnectorID, req.TransactionID, samples)
 	switch {
 	case errors.Is(err, session.ErrUnknownConnector):
 		return constraint(f.ID, "unknown connectorId")
@@ -270,7 +272,7 @@ func (h *Handler) stopTransaction(ctx context.Context, st *station.Station, f *f
 		reason = "Local"
 	}
 
-	res, err := h.Sessions.Stop(ctx, st.ID, req.TransactionID, req.MeterStop, ts, reason)
+	res, err := h.Sessions.Stop(ctx, st.TenantID, st.ID, req.TransactionID, req.MeterStop, ts, reason)
 	switch {
 	case errors.Is(err, session.ErrUnknownTransaction):
 		// Charger physical session band kar chuka hai, hum use undo nahi kar sakte.

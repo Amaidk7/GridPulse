@@ -14,6 +14,7 @@ type Config struct {
 	DatabaseURL              string
 	LogLevel                 string
 	HeartbeatIntervalSeconds int
+	KafkaBrokers             []string
 }
 
 func Load() (*Config, error) {
@@ -31,6 +32,7 @@ func Load() (*Config, error) {
 		DatabaseURL:              os.Getenv("DATABASE_URL"),
 		LogLevel:                 getenv("LOG_LEVEL", "info"),
 		HeartbeatIntervalSeconds: interval,
+		KafkaBrokers:             splitCSV(getenv("KAFKA_BROKERS", "localhost:9092")),
 	}
 	if cfg.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
@@ -67,4 +69,17 @@ func loadDotEnv(path string) {
 			_ = os.Setenv(key, value)
 		}
 	}
+}
+
+
+
+func splitCSV(s string) []string {
+	parts := strings.Split(s, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

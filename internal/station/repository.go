@@ -101,3 +101,44 @@ func (r *Repo) SetOffline(ctx context.Context, id uuid.UUID) error {
 	_, err := r.db.Exec(ctx, `UPDATE stations SET connection_status = 'offline' WHERE id = $1`, id)
 	return err
 }
+
+
+// BeginConnection: generation badhata hai aur 'connected' event likhta hai.
+func (r *Repo) BeginConnection(ctx context.Context, id uuid.UUID) (int64, error) {
+	var gen int64
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `
+			UPDATE stations SET connection_generation = connection_generation + 1
+			WHERE id = $1 RETURNING connection_generation`, id).Scan(&gen); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO connection_events (station_id, event, generation)
+			VALUES ($1, 'connected', $2)`, id, gen)
+		return err
+	})
+	return gen, err
+}
+
+// EndConnection: station ko offline SIRF tab karta hai jab ye connection abhi bhi latest ho.
+// superseded=true ka matlab naya connection pehle se aa chuka hai, to offline nahi kiya.
+func (r *Repo) EndConnection(ctx context.Context, id uuid.UUID, gen int64, reason string) (superseded bool, err error) {
+	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE stations SET connection_status = 'offline'
+			WHERE id = $1 AND connection_generation = $2`, id, gen)
+		if err != nil {
+			return err
+		}
+		superseded = tag.RowsAffected() == 0
+		event := "disconnected"
+		if superseded {
+			event = "superseded"
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO connection_events (station_id, event, generation, reason)
+			VALUES ($1, $2, $3, $4)`, id, event, gen, reason)
+		return err
+	})
+	return superseded, err
+}

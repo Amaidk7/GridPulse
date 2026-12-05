@@ -48,6 +48,8 @@ func main() {
 	
 	mux.HandleFunc("GET /api/v1/stations", httpapi.ListStations(pool, logger))
 	mux.HandleFunc("GET /api/v1/sessions", httpapi.ListSessions(pool, logger))
+	mux.HandleFunc("GET /api/v1/alerts", httpapi.ListAlerts(pool, logger))
+	mux.HandleFunc("POST /api/v1/alerts/{id}/acknowledge", httpapi.AcknowledgeAlert(pool, logger))
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

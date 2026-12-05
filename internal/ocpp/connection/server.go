@@ -23,18 +23,24 @@ const (
 	maxMessageSize = 64 * 1024
 )
 
-// CheckOrigin returns true because chargers are not browsers. Authentication
-// (Basic auth with a per-station password) is what protects this endpoint.
 var upgrader = websocket.Upgrader{
 	Subprotocols: []string{subprotocol},
 	CheckOrigin:  func(r *http.Request) bool { return true },
 }
 
 type Server struct {
-	Ctx      context.Context // cancelled on shutdown; closes all connections
+	Ctx      context.Context
 	Stations *station.Repo
 	Handler  *handlers.Handler
 	Log      *slog.Logger
+
+	regOnce sync.Once
+	reg     *registry
+}
+
+func (s *Server) registry() *registry {
+	s.regOnce.Do(func() { s.reg = newRegistry() })
+	return s.reg
 }
 
 func (s *Server) Routes() http.Handler {
@@ -49,7 +55,6 @@ func (s *Server) Routes() http.Handler {
 func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 
-	// Never trust the ID in the URL alone: check the password.
 	user, pass, ok := r.BasicAuth()
 	if !ok || user != id {
 		w.Header().Set("WWW-Authenticate", `Basic realm="ocpp"`)
@@ -75,7 +80,7 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		return // Upgrade already replied with an error
+		return
 	}
 	s.run(st, conn)
 }
@@ -94,7 +99,19 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 	ctx, cancel := context.WithCancel(s.Ctx)
 	defer cancel()
 
-	// gorilla/websocket allows only ONE writer at a time, so we lock.
+	// 1) Nayi generation lo aur purana connection (agar hai) band karo
+	gen, err := s.Stations.BeginConnection(ctx, st.ID)
+	if err != nil {
+		log.Error("begin connection failed", "err", err)
+		_ = conn.Close()
+		return
+	}
+	log = log.With("generation", gen)
+	if s.registry().Register(st.ID, gen, func() { _ = conn.Close() }) {
+		log.Warn("closed an older connection of the same station")
+	}
+	defer s.registry().Unregister(st.ID, gen)
+
 	var wmu sync.Mutex
 	write := func(msgType int, data []byte) error {
 		wmu.Lock()
@@ -109,7 +126,6 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 		return conn.SetReadDeadline(time.Now().Add(pongWait))
 	})
 
-	// Keep-alive pings; also closes the socket when the server shuts down.
 	go func() {
 		t := time.NewTicker(pingPeriod)
 		defer t.Stop()
@@ -127,14 +143,18 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 		}
 	}()
 
+	endReason := "closed"
 	defer func() {
 		_ = conn.Close()
-		offCtx, c := context.WithTimeout(context.Background(), 5*time.Second)
+		endCtx, c := context.WithTimeout(context.Background(), 5*time.Second)
 		defer c()
-		if err := s.Stations.SetOffline(offCtx, st.ID); err != nil {
-			log.Error("set offline failed", "err", err)
+		// 2) Offline SIRF tab jab ye connection abhi bhi latest ho
+		superseded, err := s.Stations.EndConnection(endCtx, st.ID, gen, endReason)
+		if err != nil {
+			log.Error("end connection failed", "err", err)
+			return
 		}
-		log.Info("station disconnected")
+		log.Info("station disconnected", "superseded", superseded, "reason", endReason)
 	}()
 
 	log.Info("station connected")
@@ -142,7 +162,7 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 	for {
 		_, data, err := conn.ReadMessage()
 		if err != nil {
-			log.Info("read ended", "reason", err.Error())
+			endReason = err.Error()
 			return
 		}
 		_ = conn.SetReadDeadline(time.Now().Add(pongWait))
@@ -151,6 +171,7 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 		if err != nil {
 			log.Warn("bad frame", "err", err)
 			if werr := write(websocket.TextMessage, frame.NewCallError("-1", "FormationViolation", err.Error())); werr != nil {
+				endReason = werr.Error()
 				return
 			}
 			continue
@@ -160,11 +181,10 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 		case frame.Call:
 			resp := s.Handler.HandleCall(ctx, st, f)
 			if err := write(websocket.TextMessage, resp); err != nil {
+				endReason = err.Error()
 				return
 			}
 		default:
-			// CALLRESULT/CALLERROR answer commands we send to stations.
-			// We have no such commands until M5.
 			log.Debug("ignoring response frame", "id", f.ID)
 		}
 	}

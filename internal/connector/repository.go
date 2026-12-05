@@ -3,12 +3,14 @@ package connector
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Amaidk7/gridpulse/internal/alerts"
 	"github.com/Amaidk7/gridpulse/internal/events"
 	"github.com/Amaidk7/gridpulse/internal/outbox"
 )
@@ -27,7 +29,6 @@ type Change struct {
 	Stale    bool
 }
 
-// ApplyStatus: row lock -> transition check -> update -> audit -> outbox event, ek hi tx mein.
 func (r *Repo) ApplyStatus(ctx context.Context, tenantID, stationID uuid.UUID, connectorNo int,
 	newStatus, errorCode string, occurredAt time.Time) (Change, error) {
 
@@ -61,7 +62,12 @@ func (r *Repo) ApplyStatus(ctx context.Context, tenantID, stationID uuid.UUID, c
 			Old: oldStatus, New: newStatus, Expected: expected,
 			Changed: oldStatus != newStatus || oldErr != errorCode,
 		}
+
 		if !ch.Changed {
+			// Same Faulted status dobara aaya: wahi alert, occurrences badhao
+			if newStatus == "Faulted" {
+				return raiseFault(ctx, tx, tenantID, stationID, id, connectorNo, errorCode, occurredAt)
+			}
 			return nil
 		}
 
@@ -78,7 +84,7 @@ func (r *Repo) ApplyStatus(ctx context.Context, tenantID, stationID uuid.UUID, c
 			id, stationID, oldStatus, newStatus, errorCode, expected, occurredAt); err != nil {
 			return err
 		}
-		return outbox.Insert(ctx, tx, outbox.Event{
+		if err := outbox.Insert(ctx, tx, outbox.Event{
 			Topic:         events.TopicConnectorStatus,
 			Key:           stationID.String() + ":" + id.String(),
 			TenantID:      tenantID,
@@ -95,7 +101,40 @@ func (r *Repo) ApplyStatus(ctx context.Context, tenantID, stationID uuid.UUID, c
 				ErrorCode:   errorCode,
 				Expected:    expected,
 			},
-		})
+		}); err != nil {
+			return err
+		}
+
+		if newStatus == "Faulted" {
+			return raiseFault(ctx, tx, tenantID, stationID, id, connectorNo, errorCode, occurredAt)
+		}
+		if oldStatus == "Faulted" {
+			// Connector theek ho gaya: iske fault alerts resolve karo
+			_, err := alerts.ResolveForConnector(ctx, tx, id)
+			return err
+		}
+		return nil
 	})
 	return ch, err
+}
+
+func raiseFault(ctx context.Context, tx pgx.Tx, tenantID, stationID, connID uuid.UUID,
+	connectorNo int, errorCode string, at time.Time) error {
+
+	code := errorCode
+	if code == "NoError" {
+		code = "Faulted"
+	}
+	_, err := alerts.Raise(ctx, tx, alerts.Alert{
+		TenantID:     tenantID,
+		StationID:    stationID,
+		ConnectorID:  &connID,
+		Kind:         alerts.KindFault,
+		Code:         code,
+		Severity:     alerts.SeverityFor(code),
+		Message:      fmt.Sprintf("connector %d reported %s", connectorNo, code),
+		OccurredAt:   at,
+		CountRepeats: true,
+	})
+	return err
 }

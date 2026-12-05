@@ -91,3 +91,32 @@ type SessionStoppedPayload struct {
 	Reason        string    `json:"reason"`
 	StoppedAt     time.Time `json:"stopped_at"`
 }
+
+
+const TopicStationFault = "gridpulse.station.fault.v1"
+
+const (
+	StationFaultDetected = "StationFaultDetected"
+	FaultResolved        = "FaultResolved"
+)
+
+type FaultDetectedPayload struct {
+	AlertID     string  `json:"alert_id"`
+	StationID   string  `json:"station_id"`
+	ConnectorID *string `json:"connector_id"`
+	Kind        string  `json:"kind"`
+	Code        string  `json:"code"`
+	Severity    string  `json:"severity"`
+	Message     string  `json:"message"`
+	Occurrences int     `json:"occurrences"`
+	Created     bool    `json:"created"` // true = naya alert, false = repeat count badha
+}
+
+type FaultResolvedPayload struct {
+	AlertID     string    `json:"alert_id"`
+	StationID   string    `json:"station_id"`
+	ConnectorID *string   `json:"connector_id"`
+	Kind        string    `json:"kind"`
+	Code        string    `json:"code"`
+	ResolvedAt  time.Time `json:"resolved_at"`
+}

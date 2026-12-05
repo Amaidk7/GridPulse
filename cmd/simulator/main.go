@@ -49,6 +49,9 @@ type sim struct {
 	rng     *rand.Rand
 	meterWh int     // cumulative energy register (kabhi kam nahi hota)
 	open    *openTx // abhi chal raha transaction (agar connection toot jaye)
+	linkMu   sync.Mutex
+	linkCall callFn
+	linkConn *websocket.Conn
 }
 
 func main() {
@@ -56,6 +59,7 @@ func main() {
 	count := flag.Int("count", 1, "number of simulated stations")
 	prefix := flag.String("prefix", "CP-DEL-", "station ID prefix")
 	logLevel := flag.String("log-level", "info", "debug|info|warn|error")
+	control := flag.String("control", "", "control HTTP address, e.g. 127.0.0.1:9100 (empty = off)")
 	flag.StringVar(&o.baseURL, "url", "ws://localhost:9000/ocpp", "gateway base URL")
 	flag.StringVar(&o.password, "password", "secret123", "station password")
 	flag.StringVar(&o.idTag, "tag", "TAG-DRIVER-1", "RFID tag used for charging")
@@ -73,10 +77,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	sims := make(map[string]*sim)
 	var wg sync.WaitGroup
 	for i := 1; i <= *count; i++ {
 		id := fmt.Sprintf("%s%03d", *prefix, i)
 		s := &sim{id: id, opts: o, log: log.With("station", id), rng: rand.New(rand.NewSource(o.seed + int64(i)))}
+		sims[id] = s
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -87,6 +93,9 @@ func main() {
 			}
 			s.run(ctx)
 		}()
+	}
+	if *control != "" {
+		go serveControl(ctx, *control, sims, log)
 	}
 	wg.Wait()
 }
@@ -153,6 +162,10 @@ func (s *sim) session(ctx context.Context) error {
 		}
 		return f, nil
 	}
+
+
+	s.setLink(call, conn)
+	defer s.clearLink()
 
 	f, err := call("BootNotification", actions.BootNotificationReq{
 		ChargePointVendor: "GridPulse Simulator", ChargePointModel: "GP-AC-22", FirmwareVersion: "0.2.0",

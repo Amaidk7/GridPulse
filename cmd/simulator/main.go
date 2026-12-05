@@ -48,6 +48,8 @@ type activeSession struct {
 	connector int
 	txID      int
 	stop      chan string // remote stop ka reason yahan aata hai
+	limited bool  // SetChargingProfile se limit mili?
+	limitW  int64 // watts
 }
 
 type sim struct {
@@ -157,6 +159,7 @@ func (l *link) readLoop(handleCall func(f *frame.Frame)) error {
 func main() {
 	var o options
 	count := flag.Int("count", 1, "number of simulated stations")
+	first := flag.Int("first", 1, "first station number (stations first .. first+count-1)")
 	prefix := flag.String("prefix", "CP-DEL-", "station ID prefix")
 	logLevel := flag.String("log-level", "info", "debug|info|warn|error")
 	control := flag.String("control", "", "control HTTP address, e.g. 127.0.0.1:9100 (empty = off)")
@@ -179,7 +182,7 @@ func main() {
 
 	sims := make(map[string]*sim)
 	var wg sync.WaitGroup
-	for i := 1; i <= *count; i++ {
+	for i := *first; i < *first+*count; i++ {
 		id := fmt.Sprintf("%s%03d", *prefix, i)
 		s := &sim{id: id, opts: o, log: log.With("station", id), rng: rand.New(rand.NewSource(o.seed + int64(i)))}
 		sims[id] = s
@@ -288,6 +291,8 @@ func (s *sim) handleServerCall(ctx context.Context, l *link, f *frame.Frame) {
 		}
 	}
 	switch f.Action {
+	case "SetChargingProfile":
+		s.handleSetChargingProfile(l, f)
 	case "RemoteStopTransaction":
 		var req struct {
 			TransactionID int `json:"transactionId"`
@@ -517,6 +522,7 @@ func (s *sim) chargeSession(ctx context.Context, call callFn, connector int, idT
 	defer deadline.Stop()
 
 	stopReason := "Local"
+	suspended := false
 	for charging := true; charging; {
 		select {
 		case <-ctx.Done():
@@ -527,8 +533,12 @@ func (s *sim) chargeSession(ctx context.Context, call callFn, connector int, idT
 			stopReason = reason
 			charging = false
 		case <-ticker.C:
-			s.meterWh += int(s.opts.powerKW * 1000 * s.opts.meterInterval.Hours() * s.opts.speedup)
-			mv := s.meterValues(connector, txID)
+			powerW := s.currentPowerW(act)
+			if err := s.syncSuspendState(call, connector, powerW, &suspended); err != nil {
+				return err
+			}
+			s.meterWh += int(float64(powerW) * s.opts.meterInterval.Hours() * s.opts.speedup)
+			mv := s.meterValuesAt(connector, txID, powerW)
 			if _, err := call("MeterValues", mv); err != nil {
 				return fmt.Errorf("meter values: %w", err)
 			}

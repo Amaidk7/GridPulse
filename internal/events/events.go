@@ -140,3 +140,30 @@ type CommandResultPayload struct {
 	RequestedBy string `json:"requested_by"`
 	Error       string `json:"error,omitempty"`
 }
+
+
+
+const TopicSitePower = "gridpulse.site.power.v1"
+
+const PowerAllocationCalculated = "PowerAllocationCalculated"
+
+type PowerAllocationItem struct {
+	SessionID     string `json:"session_id"`
+	TransactionID int    `json:"transaction_id"`
+	ConnectorNo   int    `json:"connector_no"`
+	RequestedW    int64  `json:"requested_w"`
+	AllocatedW    int64  `json:"allocated_w"`
+	Constrained   bool   `json:"constrained"`
+	Reason        string `json:"reason,omitempty"`
+}
+
+// PowerAllocationPayload mein koi RFID tag nahi hota.
+type PowerAllocationPayload struct {
+	SiteID      string                `json:"site_id"`
+	Policy      string                `json:"policy"`
+	LimitW      int64                 `json:"limit_w"`
+	NonEVLoadW  int64                 `json:"non_ev_load_w"`
+	AvailableW  int64                 `json:"available_w"`
+	AllocatedW  int64                 `json:"allocated_w"`
+	Allocations []PowerAllocationItem `json:"allocations"`
+}

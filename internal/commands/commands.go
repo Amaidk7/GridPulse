@@ -67,6 +67,10 @@ func emit(ctx context.Context, tx pgx.Tx, id, tenantID, stationID uuid.UUID,
 
 // ---------- Create ----------
 
+// TypeSetChargingProfile sirf andar se (smart-charging worker) banta hai.
+// ValidType mein jaanbujh ke nahi hai, to operator API se ye bheja nahi ja sakta.
+const TypeSetChargingProfile = "SetChargingProfile"
+
 type CreateParams struct {
 	TenantID    uuid.UUID
 	StationID   uuid.UUID
@@ -86,19 +90,28 @@ type Created struct {
 	TimeoutAt time.Time
 }
 
-// Create command ka irada pehle DB mein likhta hai (PDF: "persist command intent first"),
-// saath mein audit log. Audit metadata mein idTag kabhi nahi jata.
+// Create apni transaction mein command banata hai.
 func (r *Repo) Create(ctx context.Context, p CreateParams) (Created, error) {
+	var c Created
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var err error
+		c, err = CreateTx(ctx, tx, p)
+		return err
+	})
+	return c, err
+}
+
+// CreateTx command ka irada pehle DB mein likhta hai (PDF: "persist command intent first"),
+// saath mein audit log, usi transaction mein jo caller ne di hai.
+// Audit metadata mein idTag kabhi nahi jata.
+func CreateTx(ctx context.Context, tx pgx.Tx, p CreateParams) (Created, error) {
 	payload := p.Payload
 	status := "pending"
 	var errText *string
-	var finishedAt *time.Time
 	if p.FailReason != "" {
 		status = "failed"
 		e := p.FailReason
 		errText = &e
-		now := time.Now().UTC()
-		finishedAt = &now
 		payload = redactedCopy(payload) // ye command kabhi bheja nahi jayega, tag rakhne ki zarurat nahi
 	}
 	body, err := json.Marshal(payload)
@@ -107,32 +120,35 @@ func (r *Repo) Create(ctx context.Context, p CreateParams) (Created, error) {
 	}
 
 	var c Created
-	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `
-			INSERT INTO commands
-			    (tenant_id, station_id, command_type, request_payload, status,
-			     requested_by, error, finished_at, timeout_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(secs => $9))
-			RETURNING id, status, created_at, timeout_at`,
-			p.TenantID, p.StationID, p.Type, body, status, p.RequestedBy,
-			errText, finishedAt, p.Timeout.Seconds()).Scan(&c.ID, &c.Status, &c.CreatedAt, &c.TimeoutAt); err != nil {
-			return err
-		}
-		meta, _ := json.Marshal(map[string]string{"type": p.Type, "reason": p.Reason})
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO audit_logs (tenant_id, actor_id, action, resource_type, resource_id, metadata)
-			VALUES ($1, $2, 'command.request', 'command', $3, $4)`,
-			p.TenantID, p.RequestedBy, c.ID.String(), meta); err != nil {
-			return err
-		}
-		if status == "failed" {
-			return emit(ctx, tx, c.ID, p.TenantID, p.StationID, p.Type, status, p.RequestedBy, p.FailReason, time.Now().UTC())
-		}
-		return nil
-	})
-	return c, err
-}
+	// finished_at DB se aata hai (clock_timestamp), taaki created_at se hamesha baad ka ho
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO commands
+		    (tenant_id, station_id, command_type, request_payload, status,
+		     requested_by, error, finished_at, timeout_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7,
+		        CASE WHEN $5 = 'failed' THEN clock_timestamp() END,
+		        now() + make_interval(secs => $8))
+		RETURNING id, status, created_at, timeout_at`,
+		p.TenantID, p.StationID, p.Type, body, status, p.RequestedBy,
+		errText, p.Timeout.Seconds()).Scan(&c.ID, &c.Status, &c.CreatedAt, &c.TimeoutAt); err != nil {
+		return Created{}, err
+	}
 
+	meta, _ := json.Marshal(map[string]string{"type": p.Type, "reason": p.Reason})
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO audit_logs (tenant_id, actor_id, action, resource_type, resource_id, metadata)
+		VALUES ($1, $2, 'command.request', 'command', $3, $4)`,
+		p.TenantID, p.RequestedBy, c.ID.String(), meta); err != nil {
+		return Created{}, err
+	}
+	if status == "failed" {
+		if err := emit(ctx, tx, c.ID, p.TenantID, p.StationID, p.Type, status,
+			p.RequestedBy, p.FailReason, time.Now().UTC()); err != nil {
+			return Created{}, err
+		}
+	}
+	return c, nil
+}
 // ---------- Gateway: claim aur send ----------
 
 type Claimed struct {

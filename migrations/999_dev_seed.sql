@@ -24,3 +24,10 @@ SELECT s.id, c FROM stations s CROSS JOIN generate_series(1, 2) AS c;
 INSERT INTO id_tags (tenant_id, id_tag_hash, status) VALUES
  ('11111111-1111-1111-1111-111111111111', encode(sha256('TAG-DRIVER-1'::bytea), 'hex'), 'Accepted'),
  ('11111111-1111-1111-1111-111111111111', encode(sha256('TAG-BLOCKED'::bytea), 'hex'), 'Blocked');
+
+
+
+ 
+-- Fleet/VIP tag with higher priority (used by the priority policy)
+INSERT INTO id_tags (tenant_id, id_tag_hash, status, priority) VALUES
+ ('11111111-1111-1111-1111-111111111111', encode(sha256('TAG-VIP'::bytea), 'hex'), 'Accepted', 5);

@@ -56,6 +56,9 @@ func main() {
 	mux.HandleFunc("POST /api/v1/stations/{code}/commands", httpapi.CreateCommand(pool, commandRepo, logger))
 	mux.HandleFunc("GET /api/v1/commands/{id}", httpapi.GetCommand(pool, logger))
 	mux.HandleFunc("GET /api/v1/stations/{code}/events", httpapi.StationEvents(pool, logger))
+	mux.HandleFunc("GET /api/v1/sites", httpapi.ListSites(pool, logger))
+	mux.HandleFunc("GET /api/v1/sites/{id}/power", httpapi.GetSitePower(pool, logger))
+	mux.HandleFunc("PUT /api/v1/sites/{id}/power-policy", httpapi.PutPowerPolicy(pool, logger))
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

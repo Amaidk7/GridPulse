@@ -21,6 +21,8 @@ type Config struct {
 	StormWindowSeconds       int // reconnect storm ki gintI ki khidki
 	StormThreshold           int // is khidki mein itne connects ya zyada = storm
 	MonitorIntervalSeconds   int // monitor kitni der mein check chalaye
+
+	SmartChargingIntervalSeconds int // smart-charging worker kitni der mein site evaluate kare
 }
 
 func Load() (*Config, error) {
@@ -46,6 +48,7 @@ func Load() (*Config, error) {
 		{&cfg.StormWindowSeconds, "STORM_WINDOW_SECONDS", 300},
 		{&cfg.StormThreshold, "STORM_THRESHOLD", 5},
 		{&cfg.MonitorIntervalSeconds, "MONITOR_INTERVAL_SECONDS", 10},
+		{&cfg.SmartChargingIntervalSeconds, "SMART_CHARGING_INTERVAL_SECONDS", 5},
 	}
 	for _, i := range ints {
 		v, err := strconv.Atoi(getenv(i.key, strconv.Itoa(i.def)))

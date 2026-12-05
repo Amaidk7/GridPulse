@@ -19,6 +19,7 @@ import (
 	"github.com/Amaidk7/gridpulse/internal/connector"
 	"github.com/Amaidk7/gridpulse/internal/idtag"
 	"github.com/Amaidk7/gridpulse/internal/session"
+	"github.com/Amaidk7/gridpulse/internal/commands"
 )
 
 func main() {
@@ -42,6 +43,7 @@ func main() {
 	srv := &connection.Server{
 		Ctx:      ctx,
 		Stations: repo,
+		Commands: commands.NewRepo(pool),
 		Handler: &handlers.Handler{
 			Stations:          repo,
 			Connectors:        connector.NewRepo(pool),
@@ -59,6 +61,7 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
+	go srv.RunDispatcher(ctx)
 	go func() {
 		logger.Info("ocpp gateway listening", "addr", cfg.OCPPAddr)
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

@@ -278,6 +278,16 @@ func (r *Repo) Stop(ctx context.Context, tenantID, stationID uuid.UUID, txID, me
 			WHERE id = $1`, id, stoppedAt, meterStop, energyArg, !ok, reason); err != nil {
 			return err
 		}
+
+		// Remote stop ka asli effect dikha: station ne sach mein session band kiya
+		if _, err := tx.Exec(ctx, `
+			UPDATE commands SET confirmed_at = now()
+			WHERE station_id = $1 AND command_type = 'RemoteStopTransaction'
+			  AND status = 'accepted' AND confirmed_at IS NULL
+			  AND (request_payload->>'transactionId')::int = $2`, stationID, txID); err != nil {
+			return err
+		}
+		
 		return outbox.Insert(ctx, tx, outbox.Event{
 			Topic:         events.TopicChargingSession,
 			Key:           id.String(),

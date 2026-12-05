@@ -1,6 +1,7 @@
 package connection
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -11,10 +12,10 @@ func TestRegisterClosesOlderConnection(t *testing.T) {
 	id := uuid.New()
 
 	oldClosed := false
-	if r.Register(id, 1, func() { oldClosed = true }) {
+	if r.Register(id, 1, func() { oldClosed = true }, nil) {
 		t.Fatal("first registration must not replace anything")
 	}
-	if !r.Register(id, 2, func() {}) {
+	if !r.Register(id, 2, func() {}, nil) {
 		t.Fatal("second registration must replace the first")
 	}
 	if !oldClosed {
@@ -25,15 +26,33 @@ func TestRegisterClosesOlderConnection(t *testing.T) {
 func TestUnregisterIgnoresOldGeneration(t *testing.T) {
 	r := newRegistry()
 	id := uuid.New()
-	r.Register(id, 1, func() {})
-	r.Register(id, 2, func() {})
+	r.Register(id, 1, func() {}, nil)
+	r.Register(id, 2, func() {}, nil)
 
-	r.Unregister(id, 1) // purani generation: kuch nahi hona chahiye
+	r.Unregister(id, 1)
 	if _, ok := r.m[id]; !ok {
 		t.Fatal("current entry must survive unregister of an old generation")
 	}
 	r.Unregister(id, 2)
 	if _, ok := r.m[id]; ok {
 		t.Fatal("current generation should be removed")
+	}
+}
+
+func TestSendUsesCurrentConnection(t *testing.T) {
+	r := newRegistry()
+	id := uuid.New()
+
+	if err := r.Send(id, []byte("x")); !errors.Is(err, ErrNotConnected) {
+		t.Fatalf("expected ErrNotConnected, got %v", err)
+	}
+
+	var got []byte
+	r.Register(id, 1, func() {}, func(b []byte) error { got = b; return nil })
+	if err := r.Send(id, []byte("hello")); err != nil || string(got) != "hello" {
+		t.Fatalf("send failed: %v %q", err, got)
+	}
+	if ids := r.ConnectedIDs(); len(ids) != 1 || ids[0] != id {
+		t.Fatalf("unexpected connected ids %v", ids)
 	}
 }

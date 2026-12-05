@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -42,17 +43,116 @@ type callFn func(action string, payload any) (*frame.Frame, error)
 
 type openTx struct{ id int }
 
+// activeSession: abhi chal raha session. txID 0 hai jab tak server transactionId na de.
+type activeSession struct {
+	connector int
+	txID      int
+	stop      chan string // remote stop ka reason yahan aata hai
+}
+
 type sim struct {
 	id      string
 	opts    options
 	log     *slog.Logger
 	rng     *rand.Rand
-	meterWh int     // cumulative energy register (kabhi kam nahi hota)
-	open    *openTx // abhi chal raha transaction (agar connection toot jaye)
+	meterWh int     // cumulative energy register
+	open    *openTx // connection tootne par atka transaction
+
 	linkMu   sync.Mutex
 	linkCall callFn
 	linkConn *websocket.Conn
+
+	activeMu sync.Mutex
+	active   *activeSession
 }
+
+// ---------- Connection (ek reader goroutine, request/response ID se match) ----------
+
+type link struct {
+	conn    *websocket.Conn
+	wmu     sync.Mutex
+	pmu     sync.Mutex
+	pending map[string]chan *frame.Frame
+	closed  chan struct{}
+}
+
+func newLink(conn *websocket.Conn) *link {
+	return &link{
+		conn:    conn,
+		pending: make(map[string]chan *frame.Frame),
+		closed:  make(chan struct{}),
+	}
+}
+
+func (l *link) write(data []byte) error {
+	l.wmu.Lock()
+	defer l.wmu.Unlock()
+	_ = l.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	return l.conn.WriteMessage(websocket.TextMessage, data)
+}
+
+// call request bhejta hai aur reader goroutine se uska jawab (message ID se) milne tak rukta hai.
+func (l *link) call(action string, payload any) (*frame.Frame, error) {
+	id := uuid.NewString()
+	msg, err := frame.NewCall(id, action, payload)
+	if err != nil {
+		return nil, err
+	}
+	ch := make(chan *frame.Frame, 1)
+	l.pmu.Lock()
+	l.pending[id] = ch
+	l.pmu.Unlock()
+	defer func() {
+		l.pmu.Lock()
+		delete(l.pending, id)
+		l.pmu.Unlock()
+	}()
+
+	if err := l.write(msg); err != nil {
+		return nil, err
+	}
+	select {
+	case f := <-ch:
+		if f.Type == frame.CallError {
+			return nil, fmt.Errorf("server error %s: %s (%s)", f.ErrorCode, f.ErrorDescription, action)
+		}
+		return f, nil
+	case <-time.After(15 * time.Second):
+		return nil, fmt.Errorf("timed out waiting for %s response", action)
+	case <-l.closed:
+		return nil, errors.New("connection closed")
+	}
+}
+
+// readLoop sab incoming frames padhta hai: jawab pending call ko, aur server ke CALLs handleCall ko.
+func (l *link) readLoop(handleCall func(f *frame.Frame)) error {
+	for {
+		_, data, err := l.conn.ReadMessage()
+		if err != nil {
+			return err
+		}
+		f, err := frame.Parse(data)
+		if err != nil {
+			continue
+		}
+		switch f.Type {
+		case frame.CallResult, frame.CallError:
+			l.pmu.Lock()
+			ch, ok := l.pending[f.ID]
+			l.pmu.Unlock()
+			if ok {
+				select {
+				case ch <- f:
+				default:
+				}
+			}
+		case frame.Call:
+			go handleCall(f) // alag goroutine: reader rukna nahi chahiye
+		}
+	}
+}
+
+// ---------- main ----------
 
 func main() {
 	var o options
@@ -102,7 +202,6 @@ func main() {
 
 func nowStr() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z") }
 
-// run: connection tootne par dobara connect karta rehta hai.
 func (s *sim) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		if err := s.session(ctx); err != nil {
@@ -130,45 +229,26 @@ func (s *sim) session(ctx context.Context) error {
 	}
 	defer conn.Close()
 
-	// Do goroutines (heartbeat + charging) ek hi connection use karte hain,
-	// isliye call() ko mutex se lock karte hain: ek time pe ek hi request/response.
-	var mu sync.Mutex
-	call := func(action string, payload any) (*frame.Frame, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		msgID := uuid.NewString()
-		msg, err := frame.NewCall(msgID, action, payload)
-		if err != nil {
-			return nil, err
-		}
-		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-		if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
-			return nil, err
-		}
-		_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
-		_, data, err := conn.ReadMessage()
-		if err != nil {
-			return nil, err
-		}
-		f, err := frame.Parse(data)
-		if err != nil {
-			return nil, err
-		}
-		if f.ID != msgID {
-			return nil, fmt.Errorf("reply id %q does not match request %q", f.ID, msgID)
-		}
-		if f.Type == frame.CallError {
-			return nil, fmt.Errorf("server error %s: %s (%s)", f.ErrorCode, f.ErrorDescription, action)
-		}
-		return f, nil
-	}
-
-
-	s.setLink(call, conn)
+	l := newLink(conn)
+	s.setLink(l.call, conn)
 	defer s.clearLink()
 
-	f, err := call("BootNotification", actions.BootNotificationReq{
-		ChargePointVendor: "GridPulse Simulator", ChargePointModel: "GP-AC-22", FirmwareVersion: "0.2.0",
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	readDone := make(chan error, 1)
+	go func() {
+		err := l.readLoop(func(f *frame.Frame) { s.handleServerCall(sctx, l, f) })
+		close(l.closed)
+		readDone <- err
+	}()
+	go func() { // ctx khatam ho to socket band karo taaki reads chhoot jayein
+		<-sctx.Done()
+		_ = conn.Close()
+	}()
+
+	f, err := l.call("BootNotification", actions.BootNotificationReq{
+		ChargePointVendor: "GridPulse Simulator", ChargePointModel: "GP-AC-22", FirmwareVersion: "0.3.0",
 	})
 	if err != nil {
 		return fmt.Errorf("boot: %w", err)
@@ -186,16 +266,10 @@ func (s *sim) session(ctx context.Context) error {
 	}
 	s.log.Info("booted", "heartbeat_interval", interval.String())
 
-	sctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	go func() { // ctx khatam ho to socket band karo taaki atke hue reads chhoot jayein
-		<-sctx.Done()
-		_ = conn.Close()
-	}()
-
-	errCh := make(chan error, 2)
-	go func() { errCh <- s.heartbeatLoop(sctx, call, interval) }()
-	go func() { errCh <- s.scenarioLoop(sctx, call) }()
+	errCh := make(chan error, 3)
+	go func() { errCh <- s.heartbeatLoop(sctx, l.call, interval) }()
+	go func() { errCh <- s.scenarioLoop(sctx, l.call) }()
+	go func() { errCh <- fmt.Errorf("connection closed: %w", <-readDone) }()
 
 	err = <-errCh
 	if ctx.Err() != nil {
@@ -203,6 +277,113 @@ func (s *sim) session(ctx context.Context) error {
 	}
 	return err
 }
+
+// ---------- Server ke commands ----------
+
+func (s *sim) handleServerCall(ctx context.Context, l *link, f *frame.Frame) {
+	reply := func(status string) {
+		b, err := frame.NewCallResult(f.ID, map[string]string{"status": status})
+		if err == nil {
+			_ = l.write(b)
+		}
+	}
+	switch f.Action {
+	case "RemoteStopTransaction":
+		var req struct {
+			TransactionID int `json:"transactionId"`
+		}
+		if err := json.Unmarshal(f.Payload, &req); err != nil {
+			_ = l.write(frame.NewCallError(f.ID, "FormationViolation", "bad payload"))
+			return
+		}
+		if s.requestStop(req.TransactionID, "Remote") {
+			s.log.Info("remote stop accepted", "transaction_id", req.TransactionID)
+			reply("Accepted") // pehle jawab, phir asli stop (session goroutine karegi)
+		} else {
+			s.log.Warn("remote stop rejected: no such active transaction here", "transaction_id", req.TransactionID)
+			reply("Rejected")
+		}
+
+	case "RemoteStartTransaction":
+		var req struct {
+			ConnectorID *int   `json:"connectorId"`
+			IDTag       string `json:"idTag"`
+		}
+		if err := json.Unmarshal(f.Payload, &req); err != nil || req.IDTag == "" {
+			_ = l.write(frame.NewCallError(f.ID, "FormationViolation", "bad payload"))
+			return
+		}
+		connector := 1
+		if req.ConnectorID != nil {
+			connector = *req.ConnectorID
+		}
+		if s.startRemote(ctx, l, connector, req.IDTag) {
+			s.log.Info("remote start accepted", "connector", connector)
+			reply("Accepted")
+		} else {
+			s.log.Warn("remote start rejected: busy or invalid connector", "connector", connector)
+			reply("Rejected")
+		}
+
+	default:
+		_ = l.write(frame.NewCallError(f.ID, "NotImplemented", "action not supported: "+f.Action))
+	}
+}
+
+// ---------- Active session ka hisaab ----------
+
+func (s *sim) tryBegin(connector int) (*activeSession, bool) {
+	s.activeMu.Lock()
+	defer s.activeMu.Unlock()
+	if s.active != nil {
+		return nil, false
+	}
+	act := &activeSession{connector: connector, stop: make(chan string, 1)}
+	s.active = act
+	return act, true
+}
+
+func (s *sim) endSession(act *activeSession) {
+	s.activeMu.Lock()
+	defer s.activeMu.Unlock()
+	if s.active == act {
+		s.active = nil
+	}
+}
+
+// requestStop true deta hai agar ye transaction abhi is station par sach mein chal raha hai.
+func (s *sim) requestStop(txID int, reason string) bool {
+	s.activeMu.Lock()
+	defer s.activeMu.Unlock()
+	if s.active == nil || s.active.txID == 0 || s.active.txID != txID {
+		return false
+	}
+	select {
+	case s.active.stop <- reason:
+	default:
+	}
+	return true
+}
+
+func (s *sim) startRemote(ctx context.Context, l *link, connector int, idTag string) bool {
+	if connector < 1 || connector > 2 || idTag == "" {
+		return false
+	}
+	act, ok := s.tryBegin(connector)
+	if !ok {
+		return false
+	}
+	go func() {
+		defer s.endSession(act)
+		// RemoteStart mein Authorize alag se nahi hota; seedha StartTransaction
+		if err := s.chargeSession(ctx, l.call, connector, idTag, act, false); err != nil && ctx.Err() == nil {
+			s.log.Warn("remote-started session failed", "err", err)
+		}
+	}()
+	return true
+}
+
+// ---------- Loops ----------
 
 func (s *sim) heartbeatLoop(ctx context.Context, call callFn, interval time.Duration) error {
 	t := time.NewTicker(interval)
@@ -234,7 +415,7 @@ func (s *sim) scenarioLoop(ctx context.Context, call callFn) error {
 	// Reconnect ke baad: pehle atka hua purana transaction band karo
 	if s.open != nil {
 		s.log.Info("closing transaction left open before disconnect", "transaction_id", s.open.id)
-		if err := s.sendStop(call, s.open.id, "PowerLoss"); err != nil {
+		if err := s.sendStop(call, s.opts.idTag, s.open.id, "PowerLoss"); err != nil {
 			return err
 		}
 		s.open = nil
@@ -249,46 +430,55 @@ func (s *sim) scenarioLoop(ctx context.Context, call callFn) error {
 		return nil
 	}
 
-	wait := time.Duration(s.rng.Int63n(int64(s.opts.sessionEvery))) // stations ek saath start na hon
+	wait := time.Duration(s.rng.Int63n(int64(s.opts.sessionEvery)))
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-time.After(wait):
 		}
-		if err := s.chargeSession(ctx, call, 1); err != nil {
+		wait = s.opts.sessionEvery
+
+		act, ok := s.tryBegin(1)
+		if !ok {
+			continue // koi aur session (jaise remote-start wala) chal raha hai
+		}
+		err := s.chargeSession(ctx, call, 1, s.opts.idTag, act, true)
+		s.endSession(act)
+		if err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
 			return fmt.Errorf("charge session: %w", err)
 		}
-		wait = s.opts.sessionEvery
 	}
 }
 
-func (s *sim) chargeSession(ctx context.Context, call callFn, connector int) error {
-	// 1) Authorize
-	f, err := call("Authorize", actions.AuthorizeReq{IDTag: s.opts.idTag})
-	if err != nil {
-		return fmt.Errorf("authorize: %w", err)
-	}
-	var auth actions.AuthorizeResp
-	if err := json.Unmarshal(f.Payload, &auth); err != nil {
-		return err
-	}
-	if auth.IDTagInfo.Status != "Accepted" {
-		s.log.Warn("authorize refused, not charging", "status", auth.IDTagInfo.Status)
-		return nil
+func (s *sim) chargeSession(ctx context.Context, call callFn, connector int, idTag string,
+	act *activeSession, authorize bool) error {
+
+	if authorize {
+		f, err := call("Authorize", actions.AuthorizeReq{IDTag: idTag})
+		if err != nil {
+			return fmt.Errorf("authorize: %w", err)
+		}
+		var auth actions.AuthorizeResp
+		if err := json.Unmarshal(f.Payload, &auth); err != nil {
+			return err
+		}
+		if auth.IDTagInfo.Status != "Accepted" {
+			s.log.Warn("authorize refused, not charging", "status", auth.IDTagInfo.Status)
+			return nil
+		}
 	}
 	if err := s.status(call, connector, "Preparing", "NoError"); err != nil {
 		return err
 	}
 
-	// 2) StartTransaction
 	startReq := actions.StartTransactionReq{
-		ConnectorID: connector, IDTag: s.opts.idTag, MeterStart: s.meterWh, Timestamp: nowStr(),
+		ConnectorID: connector, IDTag: idTag, MeterStart: s.meterWh, Timestamp: nowStr(),
 	}
-	f, err = call("StartTransaction", startReq)
+	f, err := call("StartTransaction", startReq)
 	if err != nil {
 		return fmt.Errorf("start: %w", err)
 	}
@@ -297,14 +487,17 @@ func (s *sim) chargeSession(ctx context.Context, call callFn, connector int) err
 		return err
 	}
 	if start.IDTagInfo.Status != "Accepted" {
-		s.log.Warn("start refused", "status", start.IDTagInfo.Status)
+		s.log.Warn("start refused by server, session not started", "status", start.IDTagInfo.Status)
 		return s.status(call, connector, "Available", "NoError")
 	}
 	txID := start.TransactionID
+	s.activeMu.Lock()
+	act.txID = txID // ab RemoteStop is transaction ko pehchaan sakta hai
+	s.activeMu.Unlock()
 	s.open = &openTx{id: txID}
-	s.log.Info("session started", "transaction_id", txID, "meter_start", startReq.MeterStart)
+	s.log.Info("session started", "transaction_id", txID, "connector", connector, "meter_start", startReq.MeterStart)
 
-	if s.opts.duplicate { // bilkul same message dobara bhejo
+	if s.opts.duplicate {
 		f2, err := call("StartTransaction", startReq)
 		if err != nil {
 			return fmt.Errorf("duplicate start: %w", err)
@@ -318,20 +511,22 @@ func (s *sim) chargeSession(ctx context.Context, call callFn, connector int) err
 		return err
 	}
 
-	// 3) MeterValues
 	ticker := time.NewTicker(s.opts.meterInterval)
 	defer ticker.Stop()
 	deadline := time.NewTimer(s.opts.chargeTime)
 	defer deadline.Stop()
 
+	stopReason := "Local"
 	for charging := true; charging; {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-deadline.C:
 			charging = false
+		case reason := <-act.stop: // server ne RemoteStopTransaction bheja
+			stopReason = reason
+			charging = false
 		case <-ticker.C:
-			// energy = power(W) * simulated hours
 			s.meterWh += int(s.opts.powerKW * 1000 * s.opts.meterInterval.Hours() * s.opts.speedup)
 			mv := s.meterValues(connector, txID)
 			if _, err := call("MeterValues", mv); err != nil {
@@ -345,21 +540,20 @@ func (s *sim) chargeSession(ctx context.Context, call callFn, connector int) err
 		}
 	}
 
-	// 4) Stop
 	if err := s.status(call, connector, "Finishing", "NoError"); err != nil {
 		return err
 	}
-	if err := s.sendStop(call, txID, "Local"); err != nil {
+	if err := s.sendStop(call, idTag, txID, stopReason); err != nil {
 		return err
 	}
 	s.open = nil
-	s.log.Info("session finished", "transaction_id", txID, "energy_wh", s.meterWh-startReq.MeterStart)
+	s.log.Info("session finished", "transaction_id", txID, "reason", stopReason, "energy_wh", s.meterWh-startReq.MeterStart)
 	return s.status(call, connector, "Available", "NoError")
 }
 
-func (s *sim) sendStop(call callFn, txID int, reason string) error {
+func (s *sim) sendStop(call callFn, idTag string, txID int, reason string) error {
 	stop := actions.StopTransactionReq{
-		IDTag: s.opts.idTag, MeterStop: s.meterWh, Timestamp: nowStr(), TransactionID: txID, Reason: reason,
+		IDTag: idTag, MeterStop: s.meterWh, Timestamp: nowStr(), TransactionID: txID, Reason: reason,
 	}
 	if _, err := call("StopTransaction", stop); err != nil {
 		return fmt.Errorf("stop: %w", err)

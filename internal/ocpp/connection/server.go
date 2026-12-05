@@ -10,6 +10,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/Amaidk7/gridpulse/internal/commands"
 	"github.com/Amaidk7/gridpulse/internal/ocpp/frame"
 	"github.com/Amaidk7/gridpulse/internal/ocpp/handlers"
 	"github.com/Amaidk7/gridpulse/internal/station"
@@ -31,6 +32,7 @@ var upgrader = websocket.Upgrader{
 type Server struct {
 	Ctx      context.Context
 	Stations *station.Repo
+	Commands *commands.Repo
 	Handler  *handlers.Handler
 	Log      *slog.Logger
 
@@ -99,19 +101,8 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 	ctx, cancel := context.WithCancel(s.Ctx)
 	defer cancel()
 
-	// 1) Nayi generation lo aur purana connection (agar hai) band karo
-	gen, err := s.Stations.BeginConnection(ctx, st.ID)
-	if err != nil {
-		log.Error("begin connection failed", "err", err)
-		_ = conn.Close()
-		return
-	}
-	log = log.With("generation", gen)
-	if s.registry().Register(st.ID, gen, func() { _ = conn.Close() }) {
-		log.Warn("closed an older connection of the same station")
-	}
-	defer s.registry().Unregister(st.ID, gen)
-
+	// gorilla/websocket mein ek time par ek hi writer. Responses, pings aur commands
+	// teeno isi write() se jaate hain.
 	var wmu sync.Mutex
 	write := func(msgType int, data []byte) error {
 		wmu.Lock()
@@ -119,6 +110,22 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 		_ = conn.SetWriteDeadline(time.Now().Add(writeWait))
 		return conn.WriteMessage(msgType, data)
 	}
+
+	gen, err := s.Stations.BeginConnection(ctx, st.ID)
+	if err != nil {
+		log.Error("begin connection failed", "err", err)
+		_ = conn.Close()
+		return
+	}
+	log = log.With("generation", gen)
+
+	replaced := s.registry().Register(st.ID, gen,
+		func() { _ = conn.Close() },
+		func(b []byte) error { return write(websocket.TextMessage, b) })
+	if replaced {
+		log.Warn("closed an older connection of the same station")
+	}
+	defer s.registry().Unregister(st.ID, gen)
 
 	conn.SetReadLimit(maxMessageSize)
 	_ = conn.SetReadDeadline(time.Now().Add(pongWait))
@@ -148,7 +155,6 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 		_ = conn.Close()
 		endCtx, c := context.WithTimeout(context.Background(), 5*time.Second)
 		defer c()
-		// 2) Offline SIRF tab jab ye connection abhi bhi latest ho
 		superseded, err := s.Stations.EndConnection(endCtx, st.ID, gen, endReason)
 		if err != nil {
 			log.Error("end connection failed", "err", err)
@@ -184,8 +190,29 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 				endReason = err.Error()
 				return
 			}
-		default:
-			log.Debug("ignoring response frame", "id", f.ID)
+		case frame.CallResult, frame.CallError:
+			// Station hamare bheje hue command ka jawab de raha hai
+			s.handleCommandResponse(ctx, log, st, f)
 		}
+	}
+}
+
+func (s *Server) handleCommandResponse(ctx context.Context, log *slog.Logger, st *station.Station, f *frame.Frame) {
+	resp := commands.Response{MessageID: f.ID}
+	if f.Type == frame.CallError {
+		resp.IsError = true
+		resp.ErrorCode = f.ErrorCode
+		resp.ErrorDescription = f.ErrorDescription
+	} else {
+		resp.Payload = f.Payload
+	}
+	handled, err := s.Commands.HandleResponse(ctx, st.TenantID, st.ID, resp)
+	switch {
+	case err != nil:
+		log.Error("handle command response failed", "message_id", f.ID, "err", err)
+	case !handled:
+		log.Warn("reply for an unknown or already finished command", "message_id", f.ID)
+	default:
+		log.Info("command reply recorded", "message_id", f.ID)
 	}
 }

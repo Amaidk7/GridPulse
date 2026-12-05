@@ -9,8 +9,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/Amaidk7/gridpulse/internal/alerts"
+	"github.com/Amaidk7/gridpulse/internal/commands"
 )
 
 type Config struct {
@@ -49,6 +49,7 @@ func (m *Monitor) RunOnce(ctx context.Context) {
 		{"heartbeats", m.checkHeartbeats},
 		{"stale sessions", m.checkStaleSessions},
 		{"reconnect storms", m.checkStorms},
+		{"command timeouts", m.checkCommandTimeouts},
 	}
 	for _, c := range checks {
 		if err := c.fn(ctx); err != nil && ctx.Err() == nil {
@@ -266,6 +267,23 @@ func (m *Monitor) checkStorms(ctx context.Context) error {
 		}
 		if n > 0 {
 			m.Log.Info("reconnect-storm alerts resolved", "count", n)
+		}
+		return nil
+	})
+}
+
+
+
+// ---------- Command timeouts ----------
+
+func (m *Monitor) checkCommandTimeouts(ctx context.Context) error {
+	return pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		n, err := commands.TimeoutExpired(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			m.Log.Warn("commands timed out", "count", n)
 		}
 		return nil
 	})

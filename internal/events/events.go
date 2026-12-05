@@ -120,3 +120,23 @@ type FaultResolvedPayload struct {
 	Code        string    `json:"code"`
 	ResolvedAt  time.Time `json:"resolved_at"`
 }
+
+
+const TopicCommandResult = "gridpulse.command.result.v1"
+
+const (
+	RemoteCommandAccepted = "RemoteCommandAccepted"
+	RemoteCommandRejected = "RemoteCommandRejected"
+	RemoteCommandTimedOut = "RemoteCommandTimedOut"
+	RemoteCommandFailed   = "RemoteCommandFailed"
+)
+
+// CommandResultPayload mein koi idTag nahi hota.
+type CommandResultPayload struct {
+	CommandID   string `json:"command_id"`
+	StationID   string `json:"station_id"`
+	CommandType string `json:"command_type"`
+	Status      string `json:"status"`
+	RequestedBy string `json:"requested_by"`
+	Error       string `json:"error,omitempty"`
+}

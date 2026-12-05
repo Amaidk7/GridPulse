@@ -14,6 +14,7 @@ import (
 	"github.com/Amaidk7/gridpulse/internal/database"
 	"github.com/Amaidk7/gridpulse/internal/httpapi"
 	"github.com/Amaidk7/gridpulse/internal/observability"
+	"github.com/Amaidk7/gridpulse/internal/commands"
 )
 
 func main() {
@@ -50,6 +51,11 @@ func main() {
 	mux.HandleFunc("GET /api/v1/sessions", httpapi.ListSessions(pool, logger))
 	mux.HandleFunc("GET /api/v1/alerts", httpapi.ListAlerts(pool, logger))
 	mux.HandleFunc("POST /api/v1/alerts/{id}/acknowledge", httpapi.AcknowledgeAlert(pool, logger))
+
+	commandRepo := commands.NewRepo(pool)
+	mux.HandleFunc("POST /api/v1/stations/{code}/commands", httpapi.CreateCommand(pool, commandRepo, logger))
+	mux.HandleFunc("GET /api/v1/commands/{id}", httpapi.GetCommand(pool, logger))
+	mux.HandleFunc("GET /api/v1/stations/{code}/events", httpapi.StationEvents(pool, logger))
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

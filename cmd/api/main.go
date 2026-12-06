@@ -15,6 +15,7 @@ import (
 	"github.com/Amaidk7/gridpulse/internal/httpapi"
 	"github.com/Amaidk7/gridpulse/internal/observability"
 	"github.com/Amaidk7/gridpulse/internal/commands"
+	"github.com/Amaidk7/gridpulse/internal/reservation"
 )
 
 func main() {
@@ -59,6 +60,13 @@ func main() {
 	mux.HandleFunc("GET /api/v1/sites", httpapi.ListSites(pool, logger))
 	mux.HandleFunc("GET /api/v1/sites/{id}/power", httpapi.GetSitePower(pool, logger))
 	mux.HandleFunc("PUT /api/v1/sites/{id}/power-policy", httpapi.PutPowerPolicy(pool, logger))
+
+	reservationRepo := reservation.NewRepo(pool)
+	mux.HandleFunc("POST /api/v1/reservations", httpapi.CreateReservation(pool, reservationRepo, logger))
+	mux.HandleFunc("GET /api/v1/reservations", httpapi.ListReservations(pool, logger))
+	mux.HandleFunc("GET /api/v1/reservations/{id}", httpapi.GetReservation(pool, logger))
+	mux.HandleFunc("DELETE /api/v1/reservations/{id}", httpapi.CancelReservation(reservationRepo, logger))
+	mux.HandleFunc("GET /api/v1/connectors/availability", httpapi.ConnectorAvailability(pool, logger))
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

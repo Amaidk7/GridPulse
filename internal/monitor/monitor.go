@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/Amaidk7/gridpulse/internal/alerts"
 	"github.com/Amaidk7/gridpulse/internal/commands"
+	"github.com/Amaidk7/gridpulse/internal/reservation"
 )
 
 type Config struct {
@@ -19,6 +20,7 @@ type Config struct {
 	SessionStale   time.Duration
 	StormWindow    time.Duration
 	StormThreshold int
+	NoShowGrace    time.Duration
 }
 
 type Monitor struct {
@@ -50,6 +52,7 @@ func (m *Monitor) RunOnce(ctx context.Context) {
 		{"stale sessions", m.checkStaleSessions},
 		{"reconnect storms", m.checkStorms},
 		{"command timeouts", m.checkCommandTimeouts},
+		{"reservations", m.checkReservations},
 	}
 	for _, c := range checks {
 		if err := c.fn(ctx); err != nil && ctx.Err() == nil {
@@ -284,6 +287,23 @@ func (m *Monitor) checkCommandTimeouts(ctx context.Context) error {
 		}
 		if n > 0 {
 			m.Log.Warn("commands timed out", "count", n)
+		}
+		return nil
+	})
+}
+
+
+
+// ---------- Reservation no-show ----------
+
+func (m *Monitor) checkReservations(ctx context.Context) error {
+	return pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		n, err := reservation.ExpireDue(ctx, tx, m.Cfg.NoShowGrace)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			m.Log.Info("reservations expired (no-show)", "count", n)
 		}
 		return nil
 	})

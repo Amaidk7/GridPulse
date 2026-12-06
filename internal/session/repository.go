@@ -11,6 +11,7 @@ import (
 
 	"github.com/Amaidk7/gridpulse/internal/events"
 	"github.com/Amaidk7/gridpulse/internal/outbox"
+	"github.com/Amaidk7/gridpulse/internal/reservation"
 )
 
 var (
@@ -28,6 +29,8 @@ type StartResult struct {
 	TransactionID int
 	Duplicate     bool
 	ConcurrentTx  bool
+	Reserved      bool      // connector kisi aur driver ki chalti reservation ke andar hai
+	ReservationID uuid.UUID // is session ne jo reservation poori ki (uuid.Nil = koi nahi)
 }
 
 func (r *Repo) Start(ctx context.Context, tenantID, stationID uuid.UUID, connectorNo int,
@@ -48,6 +51,16 @@ func (r *Repo) Start(ctx context.Context, tenantID, stationID uuid.UUID, connect
 			return err
 		}
 
+		// Kisi aur driver ki chalti reservation connector ko rokti hai
+		blocked, err := reservation.BlocksTx(ctx, tx, connID, idTagHash)
+		if err != nil {
+			return err
+		}
+		if blocked {
+			res.Reserved = true
+			return nil
+		}
+
 		var sessionID uuid.UUID
 		err = tx.QueryRow(ctx, `
 			INSERT INTO charging_sessions
@@ -58,7 +71,10 @@ func (r *Repo) Start(ctx context.Context, tenantID, stationID uuid.UUID, connect
 			RETURNING id, transaction_id`,
 			tenantID, stationID, connID, idTagHash, startedAt, meterStart).Scan(&sessionID, &res.TransactionID)
 		if err == nil {
-			// Naya session bana: event usi tx mein likho
+			// Naya session bana: agar ye driver ki reservation thi to use fulfilled karo
+			if res.ReservationID, err = reservation.FulfillTx(ctx, tx, connID, idTagHash, sessionID); err != nil {
+				return err
+			}
 			return outbox.Insert(ctx, tx, outbox.Event{
 				Topic:         events.TopicChargingSession,
 				Key:           sessionID.String(),
@@ -96,7 +112,7 @@ func (r *Repo) Start(ctx context.Context, tenantID, stationID uuid.UUID, connect
 		}
 		if exStart == meterStart && exAt.Equal(startedAt) && exTag == idTagHash {
 			res.TransactionID = exTx
-			res.Duplicate = true // duplicate: koi naya event nahi
+			res.Duplicate = true
 		} else {
 			res.ConcurrentTx = true
 		}
@@ -104,7 +120,6 @@ func (r *Repo) Start(ctx context.Context, tenantID, stationID uuid.UUID, connect
 	})
 	return res, err
 }
-
 // ---------- Meter samples ----------
 
 type Sample struct {
@@ -287,7 +302,7 @@ func (r *Repo) Stop(ctx context.Context, tenantID, stationID uuid.UUID, txID, me
 			  AND (request_payload->>'transactionId')::int = $2`, stationID, txID); err != nil {
 			return err
 		}
-		
+
 		return outbox.Insert(ctx, tx, outbox.Event{
 			Topic:         events.TopicChargingSession,
 			Key:           id.String(),

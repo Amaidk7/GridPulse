@@ -40,6 +40,7 @@ func main() {
 			SessionStale:   time.Duration(cfg.SessionStaleSeconds) * time.Second,
 			StormWindow:    time.Duration(cfg.StormWindowSeconds) * time.Second,
 			StormThreshold: cfg.StormThreshold,
+			NoShowGrace:    time.Duration(cfg.ReservationNoShowGraceSeconds) * time.Second,
 		},
 	}
 	logger.Info("monitor started",

@@ -23,6 +23,7 @@ type Config struct {
 	MonitorIntervalSeconds   int // monitor kitni der mein check chalaye
 
 	SmartChargingIntervalSeconds int // smart-charging worker kitni der mein site evaluate kare
+	ReservationNoShowGraceSeconds int // reservation start ke itne second baad bhi session na aaye to no-show
 }
 
 func Load() (*Config, error) {
@@ -49,6 +50,7 @@ func Load() (*Config, error) {
 		{&cfg.StormThreshold, "STORM_THRESHOLD", 5},
 		{&cfg.MonitorIntervalSeconds, "MONITOR_INTERVAL_SECONDS", 10},
 		{&cfg.SmartChargingIntervalSeconds, "SMART_CHARGING_INTERVAL_SECONDS", 5},
+		{&cfg.ReservationNoShowGraceSeconds, "RESERVATION_NOSHOW_GRACE_SECONDS", 900},
 	}
 	for _, i := range ints {
 		v, err := strconv.Atoi(getenv(i.key, strconv.Itoa(i.def)))

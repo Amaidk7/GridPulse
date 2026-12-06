@@ -176,6 +176,12 @@ func (h *Handler) startTransaction(ctx context.Context, st *station.Station, f *
 		return internalErr(f.ID)
 	}
 
+	if res.Reserved {
+		h.Log.Warn("start refused: connector is reserved for another driver",
+			"station", st.Code, "connector", req.ConnectorID)
+		return result(f.ID, actions.StartTransactionResp{IDTagInfo: actions.IDTagInfo{Status: "Blocked"}})
+	}
+	
 	if res.ConcurrentTx {
 		h.Log.Warn("start refused: connector already has an active session", "station", st.Code, "connector", req.ConnectorID)
 		return result(f.ID, actions.StartTransactionResp{IDTagInfo: actions.IDTagInfo{Status: "ConcurrentTx"}})

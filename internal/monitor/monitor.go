@@ -12,6 +12,7 @@ import (
 	"github.com/Amaidk7/gridpulse/internal/alerts"
 	"github.com/Amaidk7/gridpulse/internal/commands"
 	"github.com/Amaidk7/gridpulse/internal/reservation"
+	"github.com/Amaidk7/gridpulse/internal/station"
 )
 
 type Config struct {
@@ -98,6 +99,11 @@ func (m *Monitor) checkHeartbeats(ctx context.Context) error {
 				`UPDATE stations SET connection_status = 'offline' WHERE id = $1`, s.id); err != nil {
 				return err
 			}
+
+			if err := station.EmitConnectionChanged(ctx, tx, s.tenantID, s.id, "offline", "heartbeat_timeout", s.gen); err != nil {
+				return err
+			}
+			
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO connection_events (station_id, event, generation, reason)
 				VALUES ($1, 'timeout', $2, 'no heartbeat within grace period')`, s.id, s.gen); err != nil {

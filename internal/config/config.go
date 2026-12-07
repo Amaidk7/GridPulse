@@ -10,6 +10,7 @@ import (
 type Config struct {
 	AppEnv      string
 	HTTPAddr    string
+	LiveAddr string // live dashboard stream (SSE)
 	OCPPAddr    string
 	DatabaseURL string
 	LogLevel    string
@@ -33,6 +34,7 @@ func Load() (*Config, error) {
 		AppEnv:       getenv("APP_ENV", "local"),
 		HTTPAddr:     getenv("HTTP_ADDR", ":8080"),
 		OCPPAddr:     getenv("OCPP_ADDR", ":9000"),
+		LiveAddr:     getenv("LIVE_ADDR", ":8081"),
 		DatabaseURL:  os.Getenv("DATABASE_URL"),
 		LogLevel:     getenv("LOG_LEVEL", "info"),
 		KafkaBrokers: splitCSV(getenv("KAFKA_BROKERS", "localhost:9092")),

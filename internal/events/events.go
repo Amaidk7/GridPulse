@@ -167,3 +167,12 @@ type PowerAllocationPayload struct {
 	AllocatedW  int64                 `json:"allocated_w"`
 	Allocations []PowerAllocationItem `json:"allocations"`
 }
+
+const StationConnectionChanged = "StationConnectionChanged"
+
+type StationConnectionChangedPayload struct {
+	StationID  string `json:"station_id"`
+	Status     string `json:"status"` // online | offline
+	Reason     string `json:"reason,omitempty"`
+	Generation int64  `json:"generation"`
+}

@@ -67,6 +67,9 @@ func main() {
 	mux.HandleFunc("GET /api/v1/reservations/{id}", httpapi.GetReservation(pool, logger))
 	mux.HandleFunc("DELETE /api/v1/reservations/{id}", httpapi.CancelReservation(reservationRepo, logger))
 	mux.HandleFunc("GET /api/v1/connectors/availability", httpapi.ConnectorAvailability(pool, logger))
+	mux.HandleFunc("GET /api/v1/overview", httpapi.GetOverview(pool, logger))
+	mux.HandleFunc("GET /api/v1/stations/{code}", httpapi.GetStation(pool, logger))
+	mux.HandleFunc("GET /api/v1/sessions/{tx}", httpapi.GetSession(pool, logger))
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

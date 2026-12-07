@@ -35,3 +35,14 @@ func NewConsumer(brokers []string, group string, topics ...string) (*kgo.Client,
 		kgo.RecordDeliveryTimeout(10*time.Second),
 	)
 }
+
+
+// NewDirectConsumer bina consumer group ke saare partitions ko END se padhta hai.
+// Live dashboard ko sirf "ab se" ke events chahiye, purane nahi, aur koi offset save nahi hota.
+func NewDirectConsumer(brokers []string, topics ...string) (*kgo.Client, error) {
+	return kgo.NewClient(
+		kgo.SeedBrokers(brokers...),
+		kgo.ConsumeTopics(topics...),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtEnd()),
+	)
+}

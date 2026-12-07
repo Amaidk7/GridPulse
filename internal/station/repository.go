@@ -120,25 +120,52 @@ func (r *Repo) BeginConnection(ctx context.Context, id uuid.UUID) (int64, error)
 	return gen, err
 }
 
+// EmitConnectionChanged station ke online/offline hone ka event outbox mein likhta hai.
+func EmitConnectionChanged(ctx context.Context, tx pgx.Tx, tenantID, stationID uuid.UUID,
+	status, reason string, gen int64) error {
+	return outbox.Insert(ctx, tx, outbox.Event{
+		Topic:         events.TopicStationLifecycle,
+		Key:           stationID.String(),
+		TenantID:      tenantID,
+		AggregateType: "station",
+		AggregateID:   stationID,
+		EventType:     events.StationConnectionChanged,
+		Payload: events.StationConnectionChangedPayload{
+			StationID: stationID.String(), Status: status, Reason: reason, Generation: gen,
+		},
+	})
+}
+
 // EndConnection: station ko offline SIRF tab karta hai jab ye connection abhi bhi latest ho.
 // superseded=true ka matlab naya connection pehle se aa chuka hai, to offline nahi kiya.
 func (r *Repo) EndConnection(ctx context.Context, id uuid.UUID, gen int64, reason string) (superseded bool, err error) {
 	err = pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `
+		var tenantID uuid.UUID
+		err := tx.QueryRow(ctx, `
 			UPDATE stations SET connection_status = 'offline'
-			WHERE id = $1 AND connection_generation = $2`, id, gen)
-		if err != nil {
+			WHERE id = $1 AND connection_generation = $2
+			RETURNING tenant_id`, id, gen).Scan(&tenantID)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			superseded = true
+		case err != nil:
 			return err
 		}
-		superseded = tag.RowsAffected() == 0
+
 		event := "disconnected"
 		if superseded {
 			event = "superseded"
 		}
-		_, err = tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			INSERT INTO connection_events (station_id, event, generation, reason)
-			VALUES ($1, $2, $3, $4)`, id, event, gen, reason)
-		return err
+			VALUES ($1, $2, $3, $4)`, id, event, gen, reason); err != nil {
+			return err
+		}
+		if !superseded {
+			// Event mein generic reason (internal address/error text bahar nahi jata)
+			return EmitConnectionChanged(ctx, tx, tenantID, id, "offline", "disconnected", gen)
+		}
+		return nil
 	})
 	return superseded, err
 }

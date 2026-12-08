@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
+import { useAuth } from '../auth'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { SessionDetail, api } from '../api'
 import { Card, ErrorBox, Loading, StatusPill, Updated, fmtKWh, fmtTime } from '../ui'
@@ -22,6 +23,7 @@ function Chart({ data, unit, color }: { data: { t: number; v: number }[]; unit: 
 }
 
 export default function SessionPage() {
+  const { can } = useAuth()
   const { tx = '' } = useParams()
   const q = useQuery({
     queryKey: ['session', tx],

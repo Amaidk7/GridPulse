@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ApiError, Availability, Reservation, Station, api, errText } from '../api'
+import { useAuth } from '../auth'
 import { Card, ErrorBox, Loading, StatusPill, Updated } from '../ui'
+
 
 function toLocalInput(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0')
@@ -10,6 +12,7 @@ function toLocalInput(d: Date): string {
 }
 
 export default function ReservationsPage() {
+  const { can } = useAuth()
   const qc = useQueryClient()
   const stations = useQuery({ queryKey: ['stations'], queryFn: () => api.get<Station[]>('/api/v1/stations') })
 
@@ -112,7 +115,7 @@ export default function ReservationsPage() {
             End
             <input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
           </label>
-          <button className="primary" disabled={create.isPending} onClick={() => create.mutate()}>
+          <button className="primary" disabled={create.isPending || !can('reservation.write')} onClick={() => create.mutate()}>
             Reserve
           </button>
         </div>
@@ -175,7 +178,7 @@ export default function ReservationsPage() {
                   </td>
                   <td>
                     {r.status === 'active' && (
-                      <button disabled={cancel.isPending} onClick={() => cancel.mutate(r.id)}>
+                      <button disabled={cancel.isPending || !can('reservation.write')} onClick={() => cancel.mutate(r.id)}>
                         Cancel
                       </button>
                     )}

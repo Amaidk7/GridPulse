@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { AlertItem, api, errText } from '../api'
+import { useAuth } from '../auth'
 import { Card, ErrorBox, Loading, StatusPill, Updated, ago, useNow } from '../ui'
 
 export default function AlertsPage() {
+  const { can } = useAuth()
   const qc = useQueryClient()
   const now = useNow()
   const [state, setState] = useState<'open' | 'all'>('open')
@@ -74,7 +76,7 @@ export default function AlertsPage() {
                 </td>
                 <td>
                   {!a.acknowledged_at && !a.resolved_at && (
-                    <button disabled={ack.isPending} onClick={() => ack.mutate(a.id)}>
+                    <button disabled={ack.isPending || !can('alert.ack')} onClick={() => ack.mutate(a.id)}>
                       Acknowledge
                     </button>
                   )}

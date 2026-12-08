@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../auth'
 import { PowerView, Site, api, errText } from '../api'
 import { Card, ErrorBox, Kpi, Loading, StatusPill, Updated, ago, fmtKW, useNow } from '../ui'
 
@@ -10,6 +11,7 @@ const REASONS: Record<string, string> = {
 }
 
 export default function PowerPage() {
+  const { can } = useAuth()
   const qc = useQueryClient()
   const now = useNow()
   const sites = useQuery({ queryKey: ['sites'], queryFn: () => api.get<Site[]>('/api/v1/sites') })
@@ -151,7 +153,7 @@ export default function PowerPage() {
             Non-EV load (kW)
             <input value={nonEV} onChange={(e) => setNonEV(e.target.value)} style={{ width: 100 }} />
           </label>
-          <button className="primary" disabled={save.isPending || sid === ''} onClick={() => save.mutate()}>
+          <button className="primary" disabled={save.isPending || sid === '' || !can('power.policy.write')} onClick={() => save.mutate()}>
             Save policy
           </button>
         </div>

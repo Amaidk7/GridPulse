@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { AlertItem, OverviewData, api } from '../api'
+import { useAuth } from '../auth'
 import { useLive } from '../live'
 import { Card, ErrorBox, Kpi, Loading, StatusPill, Updated, ago, fmtKW, fmtKWh, useNow } from '../ui'
 
 export default function OverviewPage() {
+  const { can } = useAuth()
   const q = useQuery({ queryKey: ['overview'], queryFn: () => api.get<OverviewData>('/api/v1/overview') })
   const alerts = useQuery({
     queryKey: ['alerts', 'open'],

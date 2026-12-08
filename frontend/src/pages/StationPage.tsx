@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
+import { useAuth } from '../auth'
 import { CommandStatus, StationDetail, TimelineEvent, api, errText } from '../api'
 import { Card, ErrorBox, Loading, StatusPill, Updated, ago, fmtKW, fmtTime, isStale, useNow } from '../ui'
 
@@ -33,6 +34,7 @@ function CommandTracker({ id }: { id: string }) {
 }
 
 export default function StationPage() {
+  const { can } = useAuth()
   const { code = '' } = useParams()
   const now = useNow()
   const [tag, setTag] = useState('TAG-DRIVER-1')
@@ -109,7 +111,7 @@ export default function StationPage() {
                 </p>
                 <button
                   className="danger"
-                  disabled={send.isPending}
+                  disabled={send.isPending || !can('command.send')}
                   onClick={() =>
                     send.mutate({
                       type: 'RemoteStopTransaction',
@@ -126,7 +128,7 @@ export default function StationPage() {
                 <input value={tag} onChange={(e) => setTag(e.target.value)} style={{ width: 140 }} />
                 <button
                   className="primary"
-                  disabled={send.isPending}
+                  disabled={send.isPending || !can('command.send')}
                   onClick={() =>
                     send.mutate({
                       type: 'RemoteStartTransaction',

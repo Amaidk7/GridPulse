@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Session, api } from '../api'
+import { useAuth } from '../auth'
 import { Card, ErrorBox, Loading, StatusPill, Updated, fmtKWh, fmtTime } from '../ui'
 
 export default function SessionsPage() {
+  const { can } = useAuth()
   const [status, setStatus] = useState('')
   const q = useQuery({
     queryKey: ['sessions', status],

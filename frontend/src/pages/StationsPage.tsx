@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Station, api } from '../api'
+import { useAuth } from '../auth'
 import { Card, ErrorBox, Loading, StatusPill, Updated, ago, isStale, useNow } from '../ui'
 
 export default function StationsPage() {
+  const { can } = useAuth()
   const q = useQuery({ queryKey: ['stations'], queryFn: () => api.get<Station[]>('/api/v1/stations') })
   const now = useNow()
   if (q.isLoading) return <Loading />

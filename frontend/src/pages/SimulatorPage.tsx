@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Station, api } from '../api'
 import { Card } from '../ui'
-
+import { useAuth } from '../auth'
 const CODES = [
   'GroundFailure', 'OverCurrentFailure', 'OverVoltage', 'UnderVoltage', 'HighTemperature',
   'PowerSwitchFailure', 'ConnectorLockFailure', 'EVCommunicationError', 'PowerMeterFailure',
@@ -24,6 +24,7 @@ async function simCall(path: string): Promise<string> {
 }
 
 export default function SimulatorPage() {
+  const { can } = useAuth()
   const stations = useQuery({ queryKey: ['stations'], queryFn: () => api.get<Station[]>('/api/v1/stations') })
   const [station, setStation] = useState('CP-DEL-001')
   const [connector, setConnector] = useState(2)

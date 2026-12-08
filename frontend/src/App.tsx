@@ -1,4 +1,5 @@
 import { NavLink, Route, Routes } from 'react-router-dom'
+import { useAuth } from './auth'
 import { useLive } from './live'
 import OverviewPage from './pages/OverviewPage'
 import StationsPage from './pages/StationsPage'
@@ -9,7 +10,6 @@ import AlertsPage from './pages/AlertsPage'
 import PowerPage from './pages/PowerPage'
 import ReservationsPage from './pages/ReservationsPage'
 import SimulatorPage from './pages/SimulatorPage'
-
 
 function LiveBadge() {
   const { connected, live } = useLive()
@@ -32,6 +32,7 @@ const links: [string, string][] = [
 ]
 
 export default function App() {
+  const { me, logout } = useAuth()
   return (
     <div className="shell">
       <header className="top">
@@ -44,6 +45,10 @@ export default function App() {
           ))}
         </nav>
         <LiveBadge />
+        <span className="who">
+          {me?.user.email} · {me?.user.role}
+        </span>
+        <button onClick={() => logout()}>Log out</button>
       </header>
       <main>
         <Routes>

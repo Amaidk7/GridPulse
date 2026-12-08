@@ -13,7 +13,12 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json' } })
+  const res = await fetch(path, {
+    ...init,
+    credentials: 'same-origin',
+    // X-Requested-With: backend ka CSRF check isi header ko dekhta hai
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'gridpulse' },
+  })
   const text = await res.text()
   let body: any = null
   if (text) {
@@ -24,6 +29,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
   }
   if (!res.ok) {
+    // Session khatam ho gaya: AuthProvider sunta hai aur login page dikhata hai
+    if (res.status === 401 && !path.startsWith('/api/v1/auth/')) {
+      window.dispatchEvent(new Event('gp-unauthenticated'))
+    }
     const isObj = body !== null && typeof body === 'object'
     const code = isObj ? String(body.error ?? 'http_error') : 'http_error'
     const detail = isObj ? String(body.detail ?? res.statusText) : String(body ?? res.statusText)

@@ -106,7 +106,7 @@ func (r *Repo) FindConflict(ctx context.Context, connectorID uuid.UUID, start, e
 }
 
 // Cancel policy: sirf 'active' reservation, aur sirf start_at se PEHLE.
-func (r *Repo) Cancel(ctx context.Context, id uuid.UUID, by string) error {
+func (r *Repo) Cancel(ctx context.Context, id, tenant uuid.UUID, by string) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		var tenantID uuid.UUID
 		var status string
@@ -114,7 +114,7 @@ func (r *Repo) Cancel(ctx context.Context, id uuid.UUID, by string) error {
 		err := tx.QueryRow(ctx, `
 			SELECT tenant_id, status, start_at > now()
 			FROM reservations WHERE id = $1
-			FOR UPDATE`, id).Scan(&tenantID, &status, &beforeStart)
+			AND tenant_id = $2 FOR UPDATE`, id, tenant).Scan(&tenantID, &status, &beforeStart)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}

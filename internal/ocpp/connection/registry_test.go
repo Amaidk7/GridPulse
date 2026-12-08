@@ -3,6 +3,7 @@ package connection
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -54,5 +55,27 @@ func TestSendUsesCurrentConnection(t *testing.T) {
 	}
 	if ids := r.ConnectedIDs(); len(ids) != 1 || ids[0] != id {
 		t.Fatalf("unexpected connected ids %v", ids)
+	}
+}
+
+func TestSnapshotAndKick(t *testing.T) {
+	r := newRegistry()
+	id := uuid.New()
+	closed := false
+
+	before := time.Now()
+	r.Register(id, 1, func() { closed = true }, nil)
+
+	snap := r.Snapshot()
+	since, ok := snap[id]
+	if !ok || since.Before(before) || since.After(time.Now()) {
+		t.Fatalf("snapshot must record when the connection opened, got %v ok=%v", since, ok)
+	}
+
+	if r.Kick(uuid.New()) {
+		t.Fatal("kicking an unknown station must return false")
+	}
+	if !r.Kick(id) || !closed {
+		t.Fatal("kick must close the station's connection")
 	}
 }

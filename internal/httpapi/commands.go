@@ -52,7 +52,7 @@ func CreateCommand(db *pgxpool.Pool, repo *commands.Repo, log *slog.Logger) http
 				"allowed types: RemoteStopTransaction, RemoteStartTransaction")
 			return
 		}
-		by := strings.TrimSpace(req.RequestedBy)
+		by := strings.TrimSpace(scopeEmail(r))
 		if by == "" {
 			by = "operator"
 		}
@@ -66,7 +66,8 @@ func CreateCommand(db *pgxpool.Pool, repo *commands.Repo, log *slog.Logger) http
 		var connStatus string
 		err := db.QueryRow(ctx, `
 			SELECT id, tenant_id, connection_status FROM stations
-			WHERE station_code = $1 ORDER BY created_at LIMIT 1`, r.PathValue("code")).
+			WHERE station_code = $1 AND tenant_id = $2 ORDER BY created_at LIMIT 1`, r.PathValue("code"), scopeTenant(r)).
+
 			Scan(&stationID, &tenantID, &connStatus)
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeProblem(w, http.StatusNotFound, "station_not_found", "no station with this code")
@@ -211,7 +212,7 @@ func GetCommand(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 			       c.error, c.created_at, c.sent_at, c.response_at, c.finished_at,
 			       c.confirmed_at, c.timeout_at
 			FROM commands c JOIN stations s ON s.id = c.station_id
-			WHERE c.id = $1`, id).Scan(&c.ID, &c.StationCode, &c.Type, &c.Status, &c.RequestedBy,
+			WHERE c.id = $1 AND c.tenant_id = $2`, id, scopeTenant(r)).Scan(&c.ID, &c.StationCode, &c.Type, &c.Status, &c.RequestedBy,
 			&c.TransactionID, &c.ConnectorID, &c.Error, &c.CreatedAt, &c.SentAt,
 			&c.ResponseAt, &c.FinishedAt, &c.ConfirmedAt, &c.TimeoutAt)
 		if errors.Is(err, pgx.ErrNoRows) {

@@ -1,6 +1,7 @@
 package live
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,53 +10,63 @@ import (
 )
 
 type Message struct {
-	Event string // SSE event ka naam (jaise "SessionStopped")
-	Data  []byte // ek line ka JSON
+	Event  string
+	Tenant string // sirf isi tenant ke clients ko jayega
+	Data   []byte
 }
 
 // Har client ka buffer chhota aur bounded hai: memory kabhi bekaar nahi badhti.
 const clientBuffer = 64
 
+type client struct {
+	ch     chan Message
+	tenant string
+}
+
 type Hub struct {
 	mu      sync.Mutex
-	clients map[chan Message]struct{}
+	clients map[*client]struct{}
 	closed  bool
 }
 
-func NewHub() *Hub { return &Hub{clients: make(map[chan Message]struct{})} }
+func NewHub() *Hub { return &Hub{clients: make(map[*client]struct{})} }
 
-func (h *Hub) subscribe() chan Message {
-	ch := make(chan Message, clientBuffer)
+func (h *Hub) subscribe(tenant string) *client {
+	c := &client{ch: make(chan Message, clientBuffer), tenant: tenant}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
-		close(ch)
-		return ch
+		close(c.ch)
+		return c
 	}
-	h.clients[ch] = struct{}{}
-	return ch
+	h.clients[c] = struct{}{}
+	return c
 }
 
-func (h *Hub) unsubscribe(ch chan Message) {
+func (h *Hub) unsubscribe(c *client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if _, ok := h.clients[ch]; ok {
-		delete(h.clients, ch)
-		close(ch)
+	if _, ok := h.clients[c]; ok {
+		delete(h.clients, c)
+		close(c.ch)
 	}
 }
 
-// Publish kabhi block nahi karta. Jis client ka buffer bhar jaye (bahut dheema) use
-// disconnect kar dete hain: browser khud reconnect karta hai aur sab dobara fetch karta hai.
+// Publish sirf message ke tenant ke clients ko deta hai. Dheema client (buffer bhar gaya)
+// disconnect ho jata hai; browser reconnect karke sab dobara fetch karta hai.
+// Tenant khali ho to kisi ko nahi jata (fail closed).
 func (h *Hub) Publish(m Message) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for ch := range h.clients {
+	for c := range h.clients {
+		if c.tenant != m.Tenant {
+			continue
+		}
 		select {
-		case ch <- m:
+		case c.ch <- m:
 		default:
-			delete(h.clients, ch)
-			close(ch)
+			delete(h.clients, c)
+			close(c.ch)
 		}
 	}
 }
@@ -66,14 +77,13 @@ func (h *Hub) ClientCount() int {
 	return len(h.clients)
 }
 
-// Close sab clients ko band kar deta hai (server shutdown par).
 func (h *Hub) Close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.closed = true
-	for ch := range h.clients {
-		close(ch)
-		delete(h.clients, ch)
+	for c := range h.clients {
+		close(c.ch)
+		delete(h.clients, c)
 	}
 }
 
@@ -87,8 +97,9 @@ func writeEvent(w http.ResponseWriter, event string, data []byte) error {
 	return err
 }
 
-// ServeHTTP: GET /stream (Server-Sent Events)
-func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// Serve ek authenticated client ko stream karta hai. stillValid har ping par chalta hai:
+// session revoke/expire ya user disable hua to stream band ho jati hai.
+func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, tenant string, stillValid func(context.Context) bool) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -98,18 +109,17 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hd.Set("Content-Type", "text/event-stream")
 	hd.Set("Cache-Control", "no-cache")
 	hd.Set("Connection", "keep-alive")
-	hd.Set("X-Accel-Buffering", "no") // nginx buffering band
+	hd.Set("X-Accel-Buffering", "no")
 
-	ch := h.subscribe()
-	defer h.unsubscribe(ch)
+	c := h.subscribe(tenant)
+	defer h.unsubscribe(c)
 
-	_, _ = fmt.Fprint(w, "retry: 3000\n\n") // browser 3 second baad reconnect kare
+	_, _ = fmt.Fprint(w, "retry: 3000\n\n")
 	if err := writeEvent(w, "hello", serverTime()); err != nil {
 		return
 	}
 	flusher.Flush()
 
-	// Har 10 second ping: browser isse jaanta hai ki stream zinda hai (stale detection)
 	ping := time.NewTicker(10 * time.Second)
 	defer ping.Stop()
 
@@ -118,11 +128,14 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-ping.C:
+			if stillValid != nil && !stillValid(r.Context()) {
+				return
+			}
 			if err := writeEvent(w, "ping", serverTime()); err != nil {
 				return
 			}
 			flusher.Flush()
-		case m, open := <-ch:
+		case m, open := <-c.ch:
 			if !open {
 				return
 			}

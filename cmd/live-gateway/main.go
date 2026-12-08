@@ -14,7 +14,9 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kgo"
 
+	"github.com/Amaidk7/gridpulse/internal/auth"
 	"github.com/Amaidk7/gridpulse/internal/config"
+	"github.com/Amaidk7/gridpulse/internal/database"
 	"github.com/Amaidk7/gridpulse/internal/events"
 	"github.com/Amaidk7/gridpulse/internal/kafka"
 	"github.com/Amaidk7/gridpulse/internal/live"
@@ -40,6 +42,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Ab database bhi chahiye: session cookie ko verify karne ke liye
+	pool, err := database.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		logger.Error("database connection failed", "err", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
 	client, err := kafka.NewDirectConsumer(cfg.KafkaBrokers, topics...)
 	if err != nil {
 		logger.Error("kafka client failed", "err", err)
@@ -51,12 +61,11 @@ func main() {
 	go consume(ctx, client, hub, logger)
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /stream", hub)
+	mux.Handle("GET /stream", live.Handler(hub, &auth.Store{DB: pool}))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 	})
 
-	// WriteTimeout jaanbujh ke nahi: SSE ek lambi chalti hui request hai
 	srv := &http.Server{Addr: cfg.LiveAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	srv.RegisterOnShutdown(hub.Close)
 
@@ -75,7 +84,6 @@ func main() {
 	_ = srv.Shutdown(shutdownCtx)
 }
 
-// consume Kafka ke events padhta hai aur hub ko deta hai. Koi state save nahi hoti.
 func consume(ctx context.Context, client *kgo.Client, hub *live.Hub, log *slog.Logger) {
 	for {
 		fetches := client.PollFetches(ctx)
@@ -90,7 +98,8 @@ func consume(ctx context.Context, client *kgo.Client, hub *live.Hub, log *slog.L
 			if err := json.Unmarshal(r.Value, &env); err != nil || env.EventType == "" {
 				return
 			}
-			hub.Publish(live.Message{Event: env.EventType, Data: r.Value})
+			// Event ke saath uska tenant: hub sirf usi tenant ke clients ko dega
+			hub.Publish(live.Message{Event: env.EventType, Tenant: env.TenantID, Data: r.Value})
 		})
 	}
 }

@@ -158,17 +158,17 @@ func TestIntegrationCancelFreesSlot(t *testing.T) {
 	if _, err := repo.Create(ctx, params(connID, tenantID, "itest-cancel", base, time.Hour)); !errors.Is(err, ErrConflict) {
 		t.Fatalf("slot is taken, expected conflict, got %v", err)
 	}
-	if err := repo.Cancel(ctx, first.ID, "itest-cancel"); err != nil {
+	if err := repo.Cancel(ctx, first.ID, tenantID, "itest-cancel"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.Create(ctx, params(connID, tenantID, "itest-cancel", base, time.Hour)); err != nil {
 		t.Fatalf("slot should be free after cancel: %v", err)
 	}
 	var na *NotActiveError
-	if err := repo.Cancel(ctx, first.ID, "itest-cancel"); !errors.As(err, &na) || na.Status != "cancelled" {
+	if err := repo.Cancel(ctx, first.ID, tenantID, "itest-cancel"); !errors.As(err, &na) || na.Status != "cancelled" {
 		t.Fatalf("second cancel must report 'already cancelled', got %v", err)
 	}
-	if err := repo.Cancel(ctx, uuid.New(), "itest-cancel"); !errors.Is(err, ErrNotFound) {
+	if err := repo.Cancel(ctx, uuid.New(), tenantID, "itest-cancel"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown id must be ErrNotFound, got %v", err)
 	}
 }

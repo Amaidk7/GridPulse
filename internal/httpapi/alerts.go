@@ -42,7 +42,7 @@ func ListAlerts(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 		WHERE ($1::text = 'all'
 		    OR ($1::text = 'open' AND a.resolved_at IS NULL)
 		    OR ($1::text = 'resolved' AND a.resolved_at IS NOT NULL))
-		ORDER BY a.opened_at DESC
+		AND a.tenant_id = $2 ORDER BY a.opened_at DESC
 		LIMIT 100`
 
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +55,7 @@ func ListAlerts(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(r.Context(), query, state)
+		rows, err := db.Query(r.Context(), query, state, scopeTenant(r))
 		if err != nil {
 			log.Error("list alerts failed", "err", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
@@ -103,7 +103,7 @@ func AcknowledgeAlert(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 				return
 			}
 		}
-		by := strings.TrimSpace(body.By)
+		by := strings.TrimSpace(scopeEmail(r))
 		if by == "" {
 			by = "operator"
 		}
@@ -120,8 +120,8 @@ func AcknowledgeAlert(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 				UPDATE fault_alerts
 				SET acknowledged_at = COALESCE(acknowledged_at, now()),
 				    acknowledged_by = COALESCE(acknowledged_by, $2)
-				WHERE id = $1
-				RETURNING tenant_id, acknowledged_at, acknowledged_by`, id, by).Scan(&tenantID, &ackAt, &ackBy)
+				WHERE id = $1 AND tenant_id = $3
+				RETURNING tenant_id, acknowledged_at, acknowledged_by`, id, by, scopeTenant(r)).Scan(&tenantID, &ackAt, &ackBy)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errAlertNotFound
 			}

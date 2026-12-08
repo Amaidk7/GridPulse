@@ -28,7 +28,7 @@ type SiteDTO struct {
 func ListSites(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		rows, err := db.Query(r.Context(),
-			`SELECT id, name, max_power_kw::float8, timezone FROM sites ORDER BY created_at`)
+			`SELECT id, name, max_power_kw::float8, timezone FROM sites WHERE tenant_id = $1 ORDER BY created_at`, scopeTenant(r))
 		if err != nil {
 			log.Error("list sites failed", "err", err)
 			writeProblem(w, http.StatusInternalServerError, "internal_error", "could not list sites")
@@ -93,7 +93,7 @@ func GetSitePower(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 			SELECT s.name, s.max_power_kw::float8, COALESCE(p.policy, 'equal_share'),
 			       COALESCE(p.non_ev_load_kw, 0)::float8
 			FROM sites s LEFT JOIN site_power_policies p ON p.site_id = s.id
-			WHERE s.id = $1`, id).Scan(&out.SiteName, &out.LimitKW, &out.Policy, &out.NonEVLoadKW)
+			WHERE s.id = $1 AND s.tenant_id = $2`, id, scopeTenant(r)).Scan(&out.SiteName, &out.LimitKW, &out.Policy, &out.NonEVLoadKW)
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeProblem(w, http.StatusNotFound, "site_not_found", "no such site")
 			return
@@ -193,7 +193,7 @@ func PutPowerPolicy(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 			writeProblem(w, http.StatusBadRequest, "invalid_body", "body must be valid JSON with known fields only")
 			return
 		}
-		by := strings.TrimSpace(req.UpdatedBy)
+		by := strings.TrimSpace(scopeEmail(r))
 		if by == "" {
 			by = "operator"
 		}
@@ -205,7 +205,7 @@ func PutPowerPolicy(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 		var out map[string]any
 		err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 			var e error
-			out, e = applyPolicy(ctx, tx, id, req, by)
+			out, e = applyPolicy(ctx, tx, id, scopeTenant(r), req, by)
 			return e
 		})
 		var ve validationError
@@ -227,9 +227,9 @@ func PutPowerPolicy(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 	}
 }
 
-func applyPolicy(ctx context.Context, tx pgx.Tx, id uuid.UUID, req policyRequest, by string) (map[string]any, error) {
+func applyPolicy(ctx context.Context, tx pgx.Tx, id, scope uuid.UUID, req policyRequest, by string) (map[string]any, error) {
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO site_power_policies (site_id) SELECT id FROM sites WHERE id = $1 ON CONFLICT DO NOTHING`, id); err != nil {
+		`INSERT INTO site_power_policies (site_id) SELECT id FROM sites WHERE id = $1 AND tenant_id = $2 ON CONFLICT DO NOTHING`, id, scope); err != nil {
 		return nil, err
 	}
 
@@ -241,7 +241,7 @@ func applyPolicy(ctx context.Context, tx pgx.Tx, id uuid.UUID, req policyRequest
 		       p.min_charge_kw::float8, p.vehicle_limit_kw::float8
 		FROM sites s JOIN site_power_policies p ON p.site_id = s.id
 		WHERE s.id = $1
-		FOR UPDATE OF s, p`, id).Scan(&tenantID, &policy, &limit, &nonEV, &minKW, &vehicle)
+		AND s.tenant_id = $2 FOR UPDATE OF s, p`, id, scope).Scan(&tenantID, &policy, &limit, &nonEV, &minKW, &vehicle)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, validationError{"site_not_found", "no such site"}
 	}

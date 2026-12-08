@@ -6,6 +6,8 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"time"
+
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -34,7 +36,7 @@ func HashToken(token string) string {
 
 func (r *Repo) Authenticate(ctx context.Context, code, token string) (*Station, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT id, tenant_id, auth_token_hash FROM stations WHERE station_code = $1`, code)
+		`SELECT id, tenant_id, auth_token_hash FROM stations WHERE station_code = $1 AND credentials_revoked_at IS NULL`, code)
 	if err != nil {
 		return nil, err
 	}
@@ -168,4 +170,31 @@ func (r *Repo) EndConnection(ctx context.Context, id uuid.UUID, gen int64, reaso
 		return nil
 	})
 	return superseded, err
+}
+
+
+
+// KickRequests: in stations ke liye "connection kaato" ka request kab hua (agar hua ho).
+func (r *Repo) KickRequests(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]time.Time, error) {
+	strs := make([]string, len(ids))
+	for i, id := range ids {
+		strs[i] = id.String()
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT id, kick_requested_at FROM stations
+		WHERE id::text = ANY($1) AND kick_requested_at IS NOT NULL`, strs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[uuid.UUID]time.Time)
+	for rows.Next() {
+		var id uuid.UUID
+		var at time.Time
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, err
+		}
+		out[id] = at
+	}
+	return out, rows.Err()
 }

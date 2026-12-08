@@ -5,32 +5,48 @@ import (
 	"time"
 )
 
-func TestPublishReachesAllClients(t *testing.T) {
+func TestPublishOnlyReachesMatchingTenant(t *testing.T) {
 	h := NewHub()
-	a, b := h.subscribe(), h.subscribe()
-	h.Publish(Message{Event: "X", Data: []byte(`{"n":1}`)})
-	for _, ch := range []chan Message{a, b} {
-		select {
-		case m := <-ch:
-			if m.Event != "X" {
-				t.Fatalf("unexpected event %q", m.Event)
-			}
-		case <-time.After(time.Second):
-			t.Fatal("client did not receive the message")
+	a, b := h.subscribe("tenant-a"), h.subscribe("tenant-b")
+
+	h.Publish(Message{Event: "X", Tenant: "tenant-a", Data: []byte(`{"n":1}`)})
+
+	select {
+	case m := <-a.ch:
+		if m.Event != "X" {
+			t.Fatalf("unexpected event %q", m.Event)
 		}
+	case <-time.After(time.Second):
+		t.Fatal("tenant A did not receive its own event")
+	}
+	select {
+	case <-b.ch:
+		t.Fatal("tenant B must NOT receive tenant A's event")
+	case <-time.After(100 * time.Millisecond):
 	}
 }
 
-// Dheema client (jo padhta hi nahi) disconnect hona chahiye, tez client chalta rehna chahiye.
+func TestMessageWithoutTenantReachesNobody(t *testing.T) {
+	h := NewHub()
+	c := h.subscribe("tenant-a")
+	h.Publish(Message{Event: "X", Tenant: "", Data: []byte(`{}`)})
+	select {
+	case <-c.ch:
+		t.Fatal("an event with no tenant must be delivered to nobody")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// Dheema client disconnect hona chahiye, tez client chalta rehna chahiye.
 func TestSlowClientIsDroppedOthersKeepWorking(t *testing.T) {
 	h := NewHub()
-	slow := h.subscribe() // kabhi nahi padhega
-	fast := h.subscribe()
+	slow := h.subscribe("t1") // kabhi nahi padhega
+	fast := h.subscribe("t1")
 
 	got := make(chan int, 1)
 	go func() {
 		n := 0
-		for range fast {
+		for range fast.ch {
 			n++
 		}
 		got <- n
@@ -38,16 +54,15 @@ func TestSlowClientIsDroppedOthersKeepWorking(t *testing.T) {
 
 	total := clientBuffer + 10
 	for i := 0; i < total; i++ {
-		h.Publish(Message{Event: "E"})
-		time.Sleep(time.Millisecond) // tez client ko padhne ka mauka
+		h.Publish(Message{Event: "E", Tenant: "t1"})
+		time.Sleep(time.Millisecond)
 	}
 
-	// slow ko exactly buffer jitne messages mile aur phir wo band ho gaya
 	n := 0
 loop:
 	for {
 		select {
-		case _, open := <-slow:
+		case _, open := <-slow.ch:
 			if !open {
 				break loop
 			}
@@ -57,7 +72,7 @@ loop:
 		}
 	}
 	if n != clientBuffer {
-		t.Fatalf("slow client should have received exactly %d messages before the drop, got %d", clientBuffer, n)
+		t.Fatalf("slow client should get exactly %d messages before the drop, got %d", clientBuffer, n)
 	}
 	if h.ClientCount() != 1 {
 		t.Fatalf("only the fast client should remain, have %d", h.ClientCount())
@@ -76,12 +91,13 @@ loop:
 
 func TestCloseDisconnectsClients(t *testing.T) {
 	h := NewHub()
-	ch := h.subscribe()
+	c := h.subscribe("t1")
 	h.Close()
-	if _, open := <-ch; open {
+	if _, open := <-c.ch; open {
 		t.Fatal("channel must be closed after Hub.Close")
 	}
-	if late := h.subscribe(); late == nil {
-		t.Fatal("subscribe after close must still return a (closed) channel")
+	late := h.subscribe("t1")
+	if _, open := <-late.ch; open {
+		t.Fatal("subscribing after close must give a closed channel")
 	}
 }

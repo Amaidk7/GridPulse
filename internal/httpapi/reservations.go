@@ -69,8 +69,8 @@ func lookupConnector(r *http.Request, db *pgxpool.Pool, code string, no int) (co
 		FROM connectors c
 		JOIN stations st ON st.id = c.station_id
 		JOIN sites s     ON s.id = st.site_id
-		WHERE st.station_code = $1 AND c.connector_no = $2
-		ORDER BY st.created_at LIMIT 1`, code, no).Scan(&connID, &tenantID, &tz)
+		WHERE st.station_code = $1 AND c.connector_no = $2 AND st.tenant_id = $3 AND st.tenant_id = $3 AND st.tenant_id = $3
+		ORDER BY st.created_at LIMIT 1`, code, no, scopeTenant(r)).Scan(&connID, &tenantID, &tz)
 	return
 }
 
@@ -96,7 +96,7 @@ func CreateReservation(db *pgxpool.Pool, repo *reservation.Repo, log *slog.Logge
 			writeProblem(w, http.StatusBadRequest, "invalid_body", "body must be valid JSON with known fields only")
 			return
 		}
-		by := strings.TrimSpace(req.RequestedBy)
+		by := strings.TrimSpace(scopeEmail(r))
 		if by == "" {
 			by = "operator"
 		}
@@ -226,9 +226,9 @@ func ListReservations(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 		rows, err := db.Query(r.Context(), reservationSelect+`
 			WHERE ($1::text = '' OR st.station_code = $1)
 			  AND ($2::int = 0 OR c.connector_no = $2)
-			  AND ($3::text = 'all' OR r.status = $3)
+			  AND ($3::text = 'all' OR r.status = $3) AND r.tenant_id = $5 AND r.tenant_id = $5 AND r.tenant_id = $5
 			ORDER BY r.start_at
-			LIMIT $4`, q.Get("station_code"), connectorNo, status, limit)
+			LIMIT $4`, q.Get("station_code"), connectorNo, status, limit, scopeTenant(r))
 		if err != nil {
 			log.Error("list reservations failed", "err", err)
 			writeProblem(w, http.StatusInternalServerError, "internal_error", "could not list reservations")
@@ -260,7 +260,7 @@ func GetReservation(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 			writeProblem(w, http.StatusBadRequest, "invalid_id", "reservation id must be a UUID")
 			return
 		}
-		d, err := scanReservation(db.QueryRow(r.Context(), reservationSelect+` WHERE r.id = $1`, id))
+		d, err := scanReservation(db.QueryRow(r.Context(), reservationSelect+` WHERE r.id = $1 AND r.tenant_id = $2`, id, scopeTenant(r)))
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeProblem(w, http.StatusNotFound, "reservation_not_found", "no such reservation")
 			return
@@ -284,7 +284,7 @@ func CancelReservation(repo *reservation.Repo, log *slog.Logger) http.HandlerFun
 			writeProblem(w, http.StatusBadRequest, "invalid_id", "reservation id must be a UUID")
 			return
 		}
-		by := strings.TrimSpace(r.URL.Query().Get("by"))
+		by := strings.TrimSpace(scopeEmail(r))
 		if by == "" {
 			by = "operator"
 		}
@@ -293,7 +293,7 @@ func CancelReservation(repo *reservation.Repo, log *slog.Logger) http.HandlerFun
 			return
 		}
 
-		err = repo.Cancel(r.Context(), id, by)
+		err = repo.Cancel(r.Context(), id, scopeTenant(r), by)
 		var notActive *reservation.NotActiveError
 		switch {
 		case errors.Is(err, reservation.ErrNotFound):

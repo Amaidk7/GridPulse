@@ -3,6 +3,7 @@ package connection
 import (
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -13,11 +14,9 @@ type entry struct {
 	gen     int64
 	closeFn func()
 	send    func([]byte) error
+	since   time.Time // ye connection kab khula
 }
 
-// registry: station ID -> uska current connection (is gateway process ke andar).
-// Kai gateways chalane par har gateway ka apna registry hota hai; commands DB ke
-// raaste jaate hain, isliye har gateway sirf apne stations ke commands uthata hai.
 type registry struct {
 	mu sync.Mutex
 	m  map[uuid.UUID]entry
@@ -25,11 +24,10 @@ type registry struct {
 
 func newRegistry() *registry { return &registry{m: make(map[uuid.UUID]entry)} }
 
-// Register naya connection darj karta hai; purana (agar tha) band kar deta hai.
 func (r *registry) Register(id uuid.UUID, gen int64, closeFn func(), send func([]byte) error) (replaced bool) {
 	r.mu.Lock()
 	old, ok := r.m[id]
-	r.m[id] = entry{gen: gen, closeFn: closeFn, send: send}
+	r.m[id] = entry{gen: gen, closeFn: closeFn, send: send, since: time.Now()}
 	r.mu.Unlock()
 	if ok {
 		old.closeFn()
@@ -37,7 +35,6 @@ func (r *registry) Register(id uuid.UUID, gen int64, closeFn func(), send func([
 	return ok
 }
 
-// Unregister sirf tab hatata hai jab entry ab bhi isi generation ki ho.
 func (r *registry) Unregister(id uuid.UUID, gen int64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -46,7 +43,6 @@ func (r *registry) Unregister(id uuid.UUID, gen int64) {
 	}
 }
 
-// Send station ke current connection par message likhta hai.
 func (r *registry) Send(id uuid.UUID, data []byte) error {
 	r.mu.Lock()
 	e, ok := r.m[id]
@@ -65,4 +61,26 @@ func (r *registry) ConnectedIDs() []uuid.UUID {
 		ids = append(ids, id)
 	}
 	return ids
+}
+
+// Snapshot: abhi connected stations aur unke connect hone ka time.
+func (r *registry) Snapshot() map[uuid.UUID]time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make(map[uuid.UUID]time.Time, len(r.m))
+	for id, e := range r.m {
+		out[id] = e.since
+	}
+	return out
+}
+
+// Kick station ka current connection band karta hai.
+func (r *registry) Kick(id uuid.UUID) bool {
+	r.mu.Lock()
+	e, ok := r.m[id]
+	r.mu.Unlock()
+	if ok {
+		e.closeFn()
+	}
+	return ok
 }

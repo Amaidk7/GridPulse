@@ -32,12 +32,12 @@ func ListSessions(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 		FROM charging_sessions cs
 		JOIN stations s   ON s.id = cs.station_id
 		JOIN connectors c ON c.id = cs.connector_id
-		WHERE ($1::text = '' OR cs.status = $1::text)
+		WHERE ($1::text = '' OR cs.status = $1::text) AND cs.tenant_id = $2
 		ORDER BY cs.started_at DESC
 		LIMIT 100`
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		rows, err := db.Query(r.Context(), query, r.URL.Query().Get("status"))
+		rows, err := db.Query(r.Context(), query, r.URL.Query().Get("status"), scopeTenant(r))
 		if err != nil {
 			log.Error("list sessions failed", "err", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)

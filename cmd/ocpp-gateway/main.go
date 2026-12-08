@@ -62,6 +62,7 @@ func main() {
 	}
 
 	go srv.RunDispatcher(ctx)
+	go srv.RunCredentialWatcher(ctx)
 	go func() {
 		logger.Info("ocpp gateway listening", "addr", cfg.OCPPAddr)
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

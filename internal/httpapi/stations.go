@@ -25,11 +25,11 @@ func ListStations(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 		       s.connection_status, s.last_seen_at, COUNT(c.id)
 		FROM stations s
 		LEFT JOIN connectors c ON c.station_id = s.id
-		GROUP BY s.id
+		WHERE s.tenant_id = $1 GROUP BY s.id
 		ORDER BY s.station_code`
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		rows, err := db.Query(r.Context(), query)
+		rows, err := db.Query(r.Context(), query, scopeTenant(r))
 		if err != nil {
 			log.Error("list stations failed", "err", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)

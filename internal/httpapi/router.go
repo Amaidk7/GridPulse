@@ -66,6 +66,20 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("DELETE /api/v1/reservations/{id}",
 		auth.Require(auth.PermReservationWrite, CancelReservation(d.Reservations, d.Log)))
 
+
+
+	// ---- admin: users, audit log, station credentials ----
+	mux.Handle("GET /api/v1/users", auth.Require(auth.PermUserManage, ListUsers(d.DB, d.Log)))
+	mux.Handle("POST /api/v1/users", auth.Require(auth.PermUserManage, CreateUser(d.Auth.Store, d.Log)))
+	mux.Handle("POST /api/v1/users/{id}/disable", auth.Require(auth.PermUserManage, SetUserStatus(d.DB, d.Log, "disabled")))
+	mux.Handle("POST /api/v1/users/{id}/enable", auth.Require(auth.PermUserManage, SetUserStatus(d.DB, d.Log, "active")))
+	mux.Handle("GET /api/v1/audit-logs", auth.Require(auth.PermAuditRead, ListAuditLogs(d.DB, d.Log)))
+	mux.Handle("POST /api/v1/stations/{code}/credentials/rotate",
+		auth.Require(auth.PermStationCredentials, RotateStationCredentials(d.DB, d.Log)))
+	mux.Handle("POST /api/v1/stations/{code}/credentials/revoke",
+		auth.Require(auth.PermStationCredentials, RevokeStationCredentials(d.DB, d.Log)))
+
+
 	// Order: pehle CSRF, phir session se Identity, phir route (jo permission check karta hai)
 	return auth.CSRF(d.Auth.Middleware(mux))
 }

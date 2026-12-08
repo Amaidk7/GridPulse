@@ -243,3 +243,24 @@ export interface CommandStatus {
   confirmed_at: string | null
   timeout_at: string
 }
+
+
+
+export interface UserItem {
+  id: string
+  email: string
+  role: string
+  status: string
+  last_login_at: string | null
+  created_at: string
+}
+
+export interface AuditItem {
+  id: string
+  actor: string
+  action: string
+  resource_type: string
+  resource_id: string
+  metadata: unknown
+  created_at: string
+}

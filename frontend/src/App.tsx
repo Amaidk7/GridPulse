@@ -10,6 +10,7 @@ import AlertsPage from './pages/AlertsPage'
 import PowerPage from './pages/PowerPage'
 import ReservationsPage from './pages/ReservationsPage'
 import SimulatorPage from './pages/SimulatorPage'
+import SettingsPage from './pages/SettingsPage'
 
 function LiveBadge() {
   const { connected, live } = useLive()
@@ -32,7 +33,7 @@ const links: [string, string][] = [
 ]
 
 export default function App() {
-  const { me, logout } = useAuth()
+  const { me, logout, can } = useAuth()
   return (
     <div className="shell">
       <header className="top">
@@ -43,6 +44,11 @@ export default function App() {
               {label}
             </NavLink>
           ))}
+          {(can('user.manage') || can('audit.read')) && (
+            <NavLink to="/settings" className={({ isActive }) => (isActive ? 'active' : '')}>
+              Settings
+            </NavLink>
+          )}
         </nav>
         <LiveBadge />
         <span className="who">
@@ -61,6 +67,7 @@ export default function App() {
           <Route path="/power" element={<PowerPage />} />
           <Route path="/reservations" element={<ReservationsPage />} />
           <Route path="/simulator" element={<SimulatorPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<p>Page not found</p>} />
         </Routes>
       </main>

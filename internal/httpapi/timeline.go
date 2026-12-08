@@ -22,7 +22,7 @@ type TimelineEvent struct {
 
 const timelineQuery = `
 WITH st AS (
-    SELECT id FROM stations WHERE station_code = $1 ORDER BY created_at LIMIT 1
+    SELECT $1::uuid AS id
 )
 SELECT ts, source, type, detail FROM (
     SELECT e.occurred_at AS ts, 'connection'::text AS source, e.event AS type,
@@ -85,7 +85,7 @@ func StationEvents(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 		}
 
 		var id uuid.UUID
-		err := db.QueryRow(ctx, `SELECT id FROM stations WHERE station_code = $1 ORDER BY created_at LIMIT 1`, code).Scan(&id)
+		err := db.QueryRow(ctx, `SELECT id FROM stations WHERE station_code = $1 AND tenant_id = $2 ORDER BY created_at LIMIT 1`, code, scopeTenant(r)).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeProblem(w, http.StatusNotFound, "station_not_found", "no station with this code")
 			return
@@ -96,7 +96,7 @@ func StationEvents(db *pgxpool.Pool, log *slog.Logger) http.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(ctx, timelineQuery, code, limit)
+		rows, err := db.Query(ctx, timelineQuery, id, limit)
 		if err != nil {
 			log.Error("timeline query failed", "err", err)
 			writeProblem(w, http.StatusInternalServerError, "internal_error", "could not load timeline")

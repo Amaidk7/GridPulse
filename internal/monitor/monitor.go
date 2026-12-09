@@ -54,6 +54,7 @@ func (m *Monitor) RunOnce(ctx context.Context) {
 		{"reconnect storms", m.checkStorms},
 		{"command timeouts", m.checkCommandTimeouts},
 		{"reservations", m.checkReservations},
+		{"state metrics", m.sampleState},
 	}
 	for _, c := range checks {
 		if err := c.fn(ctx); err != nil && ctx.Err() == nil {

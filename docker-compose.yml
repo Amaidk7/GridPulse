@@ -1,3 +1,4 @@
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -27,7 +28,6 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    
 
   kafka:
     image: apache/kafka:3.9.0
@@ -41,5 +41,44 @@ services:
       retries: 10
       start_period: 20s
 
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: gridpulse-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./deploy/prometheus:/etc/prometheus:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=2d"
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: gridpulse-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: gridpulse_dev   # development only
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: gridpulse-jaeger
+    ports:
+      - "16686:16686"   # UI
+      - "4318:4318"     # OTLP over HTTP
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+
 volumes:
   pgdata:
+  grafanadata:

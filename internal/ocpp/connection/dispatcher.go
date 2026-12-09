@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
+	"github.com/Amaidk7/gridpulse/internal/metrics"
 	"github.com/Amaidk7/gridpulse/internal/ocpp/frame"
 )
 
@@ -48,6 +48,7 @@ func (s *Server) dispatchOnce(ctx context.Context) {
 			s.failCommand(ctx, c.ID, "could not send to station: "+err.Error())
 			continue
 		}
+		metrics.CommandsDispatched.Inc()
 		s.Log.Info("command sent to station", "command_id", c.ID, "type", c.Type, "message_id", c.MessageID)
 	}
 }

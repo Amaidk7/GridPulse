@@ -22,7 +22,7 @@ type Deps struct {
 
 // NewRouter: har route par kaun si permission chahiye, yahin ek nazar mein dikhta hai.
 func NewRouter(d Deps) http.Handler {
-	mux := http.NewServeMux()
+	mux := instrumentedMux{http.NewServeMux()}
 
 	// ---- public ----
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })

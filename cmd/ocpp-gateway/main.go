@@ -38,6 +38,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
+	defer observability.Start(ctx, "ocpp-gateway", ":9102", logger, pool)()
 
 	repo := station.NewRepo(pool)
 	srv := &connection.Server{

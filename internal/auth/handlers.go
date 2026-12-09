@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/Amaidk7/gridpulse/internal/metrics"
 )
 
 type Handlers struct {
@@ -99,6 +100,7 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 
 	// Pehle rate limit: blocked ho to password check bhi nahi hota
 	if h.blocked(r, ipKey, emailKey) {
+		metrics.AuthLogins.WithLabelValues("blocked").Inc()
 		w.Header().Set("Retry-After", "900")
 		problem(w, http.StatusTooManyRequests, "too_many_attempts", "too many failed attempts, try again later")
 		return
@@ -120,6 +122,7 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		_ = h.Limiter.RecordFailure(ctx, emailKey)
 		_ = h.Limiter.RecordFailure(ctx, ipKey)
+		metrics.AuthLogins.WithLabelValues("failure").Inc()
 		h.Log.Warn("login failed", "ip", ip) // email/password log nahi
 		if user != nil {
 			_ = h.Store.Audit(ctx, user.TenantID, user.ID.String(), "auth.login_failed", "user", user.ID.String(), map[string]any{"ip": ip})
@@ -143,7 +146,7 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = h.Store.TouchLogin(ctx, user.ID)
 	_ = h.Store.Audit(ctx, user.TenantID, user.ID.String(), "auth.login", "user", user.ID.String(), map[string]any{"ip": ip})
-
+	metrics.AuthLogins.WithLabelValues("success").Inc()
 	h.setCookie(w, token, int(h.SessionTTL.Seconds()))
 	writeJSON(w, http.StatusOK, newMe(Identity{UserID: user.ID, TenantID: user.TenantID, Email: user.Email, Role: user.Role}))
 }

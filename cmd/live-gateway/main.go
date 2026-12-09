@@ -21,6 +21,12 @@ import (
 	"github.com/Amaidk7/gridpulse/internal/kafka"
 	"github.com/Amaidk7/gridpulse/internal/live"
 	"github.com/Amaidk7/gridpulse/internal/observability"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/Amaidk7/gridpulse/internal/metrics"
+	"github.com/Amaidk7/gridpulse/internal/tracing"
 )
 
 var topics = []string{
@@ -49,6 +55,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
+	defer observability.Start(ctx, "live-gateway", ":9107", logger, pool)()
 
 	client, err := kafka.NewDirectConsumer(cfg.KafkaBrokers, topics...)
 	if err != nil {
@@ -99,7 +106,12 @@ func consume(ctx context.Context, client *kgo.Client, hub *live.Hub, log *slog.L
 				return
 			}
 			// Event ke saath uska tenant: hub sirf usi tenant ke clients ko dega
+			_, span := tracing.Tracer().Start(tracing.ExtractMap(ctx, kafka.HeaderMap(r.Headers)), "live.fanout",
+				trace.WithSpanKind(trace.SpanKindProducer),
+				trace.WithAttributes(attribute.String("event.type", env.EventType)))
 			hub.Publish(live.Message{Event: env.EventType, Tenant: env.TenantID, Data: r.Value})
+			metrics.LiveEvents.Inc()
+			span.End()
 		})
 	}
 }

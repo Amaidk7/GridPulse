@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"strconv"
+	"time"
 
 	"github.com/Amaidk7/gridpulse/internal/config"
 	"github.com/Amaidk7/gridpulse/internal/database"
@@ -33,6 +35,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
+	defer observability.Start(ctx, "session-worker", ":9104", logger, pool)()
 
 	client, err := kafka.NewConsumer(cfg.KafkaBrokers, consumerGroup, events.TopicChargingSession)
 	if err != nil {
@@ -47,8 +50,21 @@ func main() {
 		Log:      logger,
 		Handle:   proj.Handle,
 		DLQTopic: events.TopicDLQ,
+		Name:     consumerGroup,
+		Delay:    artificialDelay(),
 	}
 	logger.Info("session worker started", "group", consumerGroup, "topic", events.TopicChargingSession)
 	_ = runner.Run(ctx)
 	logger.Info("session worker stopped")
+}
+
+
+
+// Sirf development ke liye: lag aur alert dikhane ke liye har event par jaanbujh ke deri (milliseconds).
+func artificialDelay() time.Duration {
+	ms, err := strconv.Atoi(os.Getenv("WORKER_ARTIFICIAL_DELAY_MS"))
+	if err != nil || ms <= 0 {
+		return 0
+	}
+	return time.Duration(ms) * time.Millisecond
 }

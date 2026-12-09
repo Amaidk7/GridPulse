@@ -19,6 +19,7 @@ import (
 	"github.com/Amaidk7/gridpulse/internal/httpapi"
 	"github.com/Amaidk7/gridpulse/internal/observability"
 	"github.com/Amaidk7/gridpulse/internal/reservation"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 func main() {
@@ -37,6 +38,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
+	defer observability.Start(ctx, "api", ":9101", logger, pool)()
 
 	// Redis chhote timeouts ke saath: band ho to login atakta nahi, fallback limiter kaam karta hai
 	rdb := redis.NewClient(&redis.Options{
@@ -64,7 +66,10 @@ func main() {
 		Reservations: reservation.NewRepo(pool),
 	})
 
-	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: otelhttp.NewHandler(handler, "api",
+			otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string {
+				return r.Method + " " + r.URL.Path
+			})), ReadHeaderTimeout: 5 * time.Second}
 
 	go func() {
 		logger.Info("api listening", "addr", cfg.HTTPAddr)

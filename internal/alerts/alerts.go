@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-
+	"github.com/Amaidk7/gridpulse/internal/metrics"
 	"github.com/Amaidk7/gridpulse/internal/events"
 	"github.com/Amaidk7/gridpulse/internal/outbox"
 )
@@ -103,7 +103,9 @@ func Raise(ctx context.Context, tx pgx.Tx, a Alert) (RaiseResult, error) {
 	if err != nil {
 		return RaiseResult{}, err
 	}
-
+	if res.Created {
+		metrics.AlertsRaised.WithLabelValues(a.Kind, a.Severity).Inc()
+	}
 	return res, outbox.Insert(ctx, tx, outbox.Event{
 		Topic:         events.TopicStationFault,
 		Key:           a.StationID.String(),

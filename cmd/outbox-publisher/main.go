@@ -31,6 +31,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
+	defer observability.Start(ctx, "outbox-publisher", ":9103", logger, pool)()
 
 	client, err := kafka.NewProducer(cfg.KafkaBrokers)
 	if err != nil {
@@ -46,6 +47,7 @@ func main() {
 		BatchSize:    100,
 		PollInterval: 500 * time.Millisecond,
 	}
+	go outbox.RunBacklogSampler(ctx, pool, 5*time.Second, logger)
 	logger.Info("outbox publisher started", "brokers", cfg.KafkaBrokers)
 	_ = pub.Run(ctx)
 	logger.Info("outbox publisher stopped")

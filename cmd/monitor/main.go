@@ -30,6 +30,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
+	defer observability.Start(ctx, "monitor", ":9105", logger, pool)()
 
 	m := &monitor.Monitor{
 		DB:  pool,

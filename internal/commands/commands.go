@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
+	"github.com/Amaidk7/gridpulse/internal/metrics"
 	"github.com/Amaidk7/gridpulse/internal/events"
 	"github.com/Amaidk7/gridpulse/internal/outbox"
 )
@@ -46,6 +46,7 @@ var eventForStatus = map[string]string{
 
 func emit(ctx context.Context, tx pgx.Tx, id, tenantID, stationID uuid.UUID,
 	cmdType, status, requestedBy, errText string, at time.Time) error {
+	metrics.CommandsFinished.WithLabelValues(status).Inc()
 	return outbox.Insert(ctx, tx, outbox.Event{
 		Topic:         events.TopicCommandResult,
 		Key:           id.String(),
@@ -330,5 +331,6 @@ func TimeoutExpired(ctx context.Context, tx pgx.Tx) (int, error) {
 			return 0, err
 		}
 	}
+	metrics.CommandTimeouts.Add(float64(len(list)))
 	return len(list), nil
 }

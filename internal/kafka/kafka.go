@@ -46,3 +46,15 @@ func NewDirectConsumer(brokers []string, topics ...string) (*kgo.Client, error) 
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtEnd()),
 	)
 }
+
+
+
+
+// HeaderMap Kafka record ke headers ko map banata hai (traceparent nikalne ke liye).
+func HeaderMap(hs []kgo.RecordHeader) map[string]string {
+	m := make(map[string]string, len(hs))
+	for _, h := range hs {
+		m[h.Key] = string(h.Value)
+	}
+	return m
+}

@@ -1,3 +1,4 @@
+
 package live
 
 import (
@@ -7,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/Amaidk7/gridpulse/internal/metrics"
 )
 
 type Message struct {
@@ -40,6 +43,7 @@ func (h *Hub) subscribe(tenant string) *client {
 		return c
 	}
 	h.clients[c] = struct{}{}
+	metrics.LiveClients.Set(float64(len(h.clients)))
 	return c
 }
 
@@ -49,6 +53,7 @@ func (h *Hub) unsubscribe(c *client) {
 	if _, ok := h.clients[c]; ok {
 		delete(h.clients, c)
 		close(c.ch)
+		metrics.LiveClients.Set(float64(len(h.clients)))
 	}
 }
 
@@ -67,6 +72,8 @@ func (h *Hub) Publish(m Message) {
 		default:
 			delete(h.clients, c)
 			close(c.ch)
+			metrics.LiveClientsDropped.Inc()
+			metrics.LiveClients.Set(float64(len(h.clients)))
 		}
 	}
 }
@@ -85,6 +92,7 @@ func (h *Hub) Close() {
 		close(c.ch)
 		delete(h.clients, c)
 	}
+	metrics.LiveClients.Set(0)
 }
 
 func serverTime() []byte {

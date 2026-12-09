@@ -1,0 +1,80 @@
+# Demo ke liye "for:" chhote hain; production mein inhe lamba karo (alert flapping se bachne ke liye).
+groups:
+  - name: gridpulse
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.job }} is not reachable"
+
+      - alert: OutboxBacklog
+        expr: outbox_pending > 50 and outbox_oldest_pending_age_seconds > 30
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "Events are piling up in the outbox: Kafka down or publisher stuck"
+
+      - alert: ConsumerLagHigh
+        expr: sum by (group) (kafka_consumer_lag) > 100
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "Consumer group {{ $labels.group }} is falling behind"
+
+      - alert: DBPoolSaturated
+        expr: db_pool_acquired_connections / db_pool_max_connections > 0.8
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} is using over 80% of its database connections"
+
+      - alert: OCPPDisconnectSpike
+        expr: sum(increase(ocpp_disconnects_total{kind="closed"}[5m])) > 20
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "Many chargers dropped their connection in the last 5 minutes"
+
+      - alert: FaultRateSpike
+        expr: sum(increase(alerts_raised_total{kind="fault"}[5m])) > 10
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "Unusually many connector faults in the last 5 minutes"
+
+      - alert: StaleHeartbeats
+        expr: gp_stations{state="stale"} > 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Some stations show online but have not sent a heartbeat for over 90s"
+
+      - alert: CommandTimeouts
+        expr: increase(command_timeout_total[10m]) > 3
+        for: 0m
+        labels: { severity: warning }
+        annotations:
+          summary: "Remote commands are timing out"
+
+      - alert: LoginFailureSpike
+        expr: increase(auth_login_total{result="failure"}[5m]) > 20
+        for: 0m
+        labels: { severity: warning }
+        annotations:
+          summary: "Many failed logins: possible password guessing"
+
+      - alert: HTTPServerErrors
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) > 0.1
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "The API is returning 5xx errors"
+
+      - alert: OCPPLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(ocpp_message_duration_seconds_bucket[5m]))) > 0.5
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 OCPP message handling is slower than 500ms"

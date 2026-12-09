@@ -30,6 +30,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
+	defer observability.Start(ctx, "smart-charging", ":9106", logger, pool)()
 
 	svc := &smartcharging.Service{DB: pool, Log: logger}
 	interval := time.Duration(cfg.SmartChargingIntervalSeconds) * time.Second

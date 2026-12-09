@@ -1,0 +1,32 @@
+{
+  "uid": "gridpulse-ops",
+  "title": "GridPulse Operations",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    { "id": 1, "type": "stat", "title": "Stations online", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 }, "targets": [ { "refId": "A", "expr": "gp_stations{state=\"online\"}" } ] },
+    { "id": 2, "type": "stat", "title": "Stale heartbeats", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 }, "targets": [ { "refId": "A", "expr": "gp_stations{state=\"stale\"}" } ] },
+    { "id": 3, "type": "stat", "title": "Active sessions", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 }, "targets": [ { "refId": "A", "expr": "gp_sessions_active" } ] },
+    { "id": 4, "type": "stat", "title": "Open alerts", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 }, "targets": [ { "refId": "A", "expr": "sum(gp_alerts_open)" } ] },
+    { "id": 5, "type": "stat", "title": "Allocated power", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 }, "fieldConfig": { "defaults": { "unit": "kwatt" }, "overrides": [] }, "targets": [ { "refId": "A", "expr": "gp_power_allocated_watts / 1000" } ] },
+    { "id": 6, "type": "stat", "title": "Services up", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 }, "targets": [ { "refId": "A", "expr": "count(up == 1)" } ] },
+
+    { "id": 7, "type": "timeseries", "title": "OCPP connections", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 0, "y": 4 }, "targets": [ { "refId": "A", "expr": "ocpp_connections_active", "legendFormat": "connections" } ] },
+    { "id": 8, "type": "timeseries", "title": "OCPP messages/s by action", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 8, "y": 4 }, "targets": [ { "refId": "A", "expr": "sum by (action) (rate(ocpp_messages_total[1m]))", "legendFormat": "{{action}}" } ] },
+    { "id": 9, "type": "timeseries", "title": "OCPP message latency p95", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 16, "y": 4 }, "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }, "targets": [ { "refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(ocpp_message_duration_seconds_bucket[5m])))", "legendFormat": "p95" } ] },
+
+    { "id": 10, "type": "timeseries", "title": "Outbox backlog", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 0, "y": 12 }, "targets": [ { "refId": "A", "expr": "outbox_pending", "legendFormat": "pending events" }, { "refId": "B", "expr": "outbox_oldest_pending_age_seconds", "legendFormat": "oldest age (s)" } ] },
+    { "id": 11, "type": "timeseries", "title": "Kafka consumer lag", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 8, "y": 12 }, "targets": [ { "refId": "A", "expr": "sum by (group, topic) (kafka_consumer_lag)", "legendFormat": "{{group}} / {{topic}}" } ] },
+    { "id": 12, "type": "timeseries", "title": "Event processing p95", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 16, "y": 12 }, "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }, "targets": [ { "refId": "A", "expr": "histogram_quantile(0.95, sum by (le, consumer) (rate(event_processing_duration_seconds_bucket[5m])))", "legendFormat": "{{consumer}}" } ] },
+
+    { "id": 13, "type": "timeseries", "title": "DB pool: acquired vs max", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 0, "y": 20 }, "targets": [ { "refId": "A", "expr": "sum by (service) (db_pool_acquired_connections)", "legendFormat": "{{service}} acquired" }, { "refId": "B", "expr": "sum by (service) (db_pool_max_connections)", "legendFormat": "{{service}} max" } ] },
+    { "id": 14, "type": "timeseries", "title": "HTTP latency p95 by route, and 5xx/s", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 8, "y": 20 }, "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }, "targets": [ { "refId": "A", "expr": "histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{route}}" }, { "refId": "B", "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m]))", "legendFormat": "5xx per second" } ] },
+    { "id": 15, "type": "timeseries", "title": "Commands finished/s by status", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 16, "y": 20 }, "targets": [ { "refId": "A", "expr": "sum by (status) (rate(commands_finished_total[5m]))", "legendFormat": "{{status}}" } ] },
+
+    { "id": 16, "type": "timeseries", "title": "OCPP disconnects/s by kind", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 0, "y": 28 }, "targets": [ { "refId": "A", "expr": "sum by (kind) (rate(ocpp_disconnects_total[5m]))", "legendFormat": "{{kind}}" } ] },
+    { "id": 17, "type": "timeseries", "title": "Logins/s by result", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 8, "y": 28 }, "targets": [ { "refId": "A", "expr": "sum by (result) (rate(auth_login_total[5m]))", "legendFormat": "{{result}}" } ] },
+    { "id": 18, "type": "timeseries", "title": "Alerts raised/s by kind", "datasource": { "type": "prometheus", "uid": "prometheus" }, "gridPos": { "h": 8, "w": 8, "x": 16, "y": 28 }, "targets": [ { "refId": "A", "expr": "sum by (kind) (rate(alerts_raised_total[5m]))", "legendFormat": "{{kind}}" } ] }
+  ]
+}

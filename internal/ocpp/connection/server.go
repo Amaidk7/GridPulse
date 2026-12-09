@@ -1,3 +1,4 @@
+
 package connection
 
 import (
@@ -11,6 +12,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/Amaidk7/gridpulse/internal/commands"
+	"github.com/Amaidk7/gridpulse/internal/metrics"
 	"github.com/Amaidk7/gridpulse/internal/ocpp/frame"
 	"github.com/Amaidk7/gridpulse/internal/ocpp/handlers"
 	"github.com/Amaidk7/gridpulse/internal/station"
@@ -60,13 +62,16 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	user, pass, ok := r.BasicAuth()
 	if !ok || user != id {
 		w.Header().Set("WWW-Authenticate", `Basic realm="ocpp"`)
+		metrics.OCPPAuthFailures.Inc()
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+
 	st, err := s.Stations.Authenticate(r.Context(), id, pass)
 	if err != nil {
 		if errors.Is(err, station.ErrUnauthorized) {
 			w.Header().Set("WWW-Authenticate", `Basic realm="ocpp"`)
+			metrics.OCPPAuthFailures.Inc()
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -126,6 +131,8 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 		log.Warn("closed an older connection of the same station")
 	}
 	defer s.registry().Unregister(st.ID, gen)
+	metrics.OCPPConnectionsActive.Inc()
+	metrics.OCPPConnectionsTotal.Inc()
 
 	conn.SetReadLimit(maxMessageSize)
 	_ = conn.SetReadDeadline(time.Now().Add(pongWait))
@@ -153,6 +160,7 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 	endReason := "closed"
 	defer func() {
 		_ = conn.Close()
+		metrics.OCPPConnectionsActive.Dec()
 		endCtx, c := context.WithTimeout(context.Background(), 5*time.Second)
 		defer c()
 		superseded, err := s.Stations.EndConnection(endCtx, st.ID, gen, endReason)
@@ -160,6 +168,11 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 			log.Error("end connection failed", "err", err)
 			return
 		}
+		kind := "closed"
+		if superseded {
+			kind = "superseded"
+		}
+		metrics.OCPPDisconnects.WithLabelValues(kind).Inc()
 		log.Info("station disconnected", "superseded", superseded, "reason", endReason)
 	}()
 
@@ -175,6 +188,7 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 
 		f, err := frame.Parse(data)
 		if err != nil {
+			metrics.OCPPInvalidFrames.Inc()
 			log.Warn("bad frame", "err", err)
 			if werr := write(websocket.TextMessage, frame.NewCallError("-1", "FormationViolation", err.Error())); werr != nil {
 				endReason = werr.Error()
@@ -185,7 +199,7 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 
 		switch f.Type {
 		case frame.Call:
-			resp := s.Handler.HandleCall(ctx, st, f)
+			resp := s.instrumentedCall(ctx, st, f)
 			if err := write(websocket.TextMessage, resp); err != nil {
 				endReason = err.Error()
 				return

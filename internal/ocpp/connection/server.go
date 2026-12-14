@@ -177,18 +177,33 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 	}()
 
 	log.Info("station connected")
+	limiter := newBucket(messageRate, messageBurst)
+	badFrames := newStrikes(invalidFrameWindow, invalidFrameLimit)
 
 	for {
-		_, data, err := conn.ReadMessage()
+		msgType, data, err := conn.ReadMessage()
 		if err != nil {
 			endReason = err.Error()
 			return
 		}
 		_ = conn.SetReadDeadline(time.Now().Add(pongWait))
+		
+				if msgType != websocket.TextMessage {
+			s.closeForPolicy(log, conn, &endReason, websocket.CloseUnsupportedData, "binary_frame", "OCPP-J frames must be text")
+			return
+		}
+		if !limiter.allow(time.Now()) {
+			s.closeForPolicy(log, conn, &endReason, websocket.ClosePolicyViolation, "rate_limit", "too many messages")
+			return
+		}
 
 		f, err := frame.Parse(data)
 		if err != nil {
 			metrics.OCPPInvalidFrames.Inc()
+			if badFrames.add(time.Now()) {
+				s.closeForPolicy(log, conn, &endReason, websocket.ClosePolicyViolation, "invalid_frames", "too many invalid frames")
+				return
+			}
 			log.Warn("bad frame", "err", err)
 			if werr := write(websocket.TextMessage, frame.NewCallError("-1", "FormationViolation", err.Error())); werr != nil {
 				endReason = werr.Error()

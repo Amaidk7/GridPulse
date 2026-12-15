@@ -32,6 +32,7 @@ networks:
     ipam:
       config:
         - subnet: 10.77.0.0/24
+          ip_range: 10.77.0.128/25   # auto-assigned IPs sirf yahan se. .10 frontend ke liye reserved
 
 services:
   # ---------------- infra (development-grade) ----------------

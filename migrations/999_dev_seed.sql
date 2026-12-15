@@ -16,7 +16,9 @@ FROM generate_series(1, 10) AS n;
 
 -- 2 connectors per station
 INSERT INTO connectors (station_id, connector_no)
-SELECT s.id, c FROM stations s CROSS JOIN generate_series(1, 2) AS c;
+SELECT s.id, c FROM stations s CROSS JOIN generate_series(1, 2) AS c
+WHERE s.tenant_id = '11111111-1111-1111-1111-111111111111'
+ON CONFLICT DO NOTHING;
 
 
 

@@ -5,13 +5,14 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net"
+	
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/Amaidk7/gridpulse/internal/metrics"
+	"github.com/Amaidk7/gridpulse/internal/clientip"
 )
 
 type Handlers struct {
@@ -45,15 +46,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// NOTE: proxy ke peeche (Vite/nginx) RemoteAddr proxy ka hota hai. Production mein trusted
-// proxy header (X-Forwarded-For) alag se configure karna hoga (M9d).
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
+// clientIP: asli client IP. Proxy ke peeche X-Forwarded-For tabhi maana jata hai jab connection
+// TRUSTED_PROXIES mein likhe proxy se aaya ho (internal/clientip dekho).
+func clientIP(r *http.Request) string { return clientip.From(r) }
 
 func (h *Handlers) setCookie(w http.ResponseWriter, token string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{

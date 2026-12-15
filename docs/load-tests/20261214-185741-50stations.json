@@ -1,0 +1,265 @@
+{
+  "connect_failures": 0,
+  "options": {},
+  "peak_connected": 50,
+  "reconnects": 0,
+  "server": [
+    {
+      "Title": "Peak OCPP connections (server view)",
+      "Label": "instance=host.docker.internal:9102,job=ocpp-gateway",
+      "Value": 50,
+      "Unit": "",
+      "Err": ""
+    },
+    {
+      "Title": "Peak OCPP connections (server view)",
+      "Label": "instance=host.docker.internal:9103,job=outbox-publisher",
+      "Value": 0,
+      "Unit": "",
+      "Err": ""
+    },
+    {
+      "Title": "Peak OCPP connections (server view)",
+      "Label": "instance=host.docker.internal:9104,job=session-worker",
+      "Value": 0,
+      "Unit": "",
+      "Err": ""
+    },
+    {
+      "Title": "Peak OCPP connections (server view)",
+      "Label": "instance=host.docker.internal:9105,job=monitor",
+      "Value": 0,
+      "Unit": "",
+      "Err": ""
+    },
+    {
+      "Title": "OCPP messages handled per second (avg)",
+      "Label": "",
+      "Value": 19.62200297462817,
+      "Unit": "msg/s",
+      "Err": ""
+    },
+    {
+      "Title": "OCPP handling p50 (server)",
+      "Label": "",
+      "Value": 0.008400613424709305,
+      "Unit": "s",
+      "Err": ""
+    },
+    {
+      "Title": "OCPP handling p95 (server)",
+      "Label": "",
+      "Value": 0.029892386181236894,
+      "Unit": "s",
+      "Err": ""
+    },
+    {
+      "Title": "OCPP handling p99 (server)",
+      "Label": "",
+      "Value": 0.08349842359890597,
+      "Unit": "s",
+      "Err": ""
+    },
+    {
+      "Title": "DB statement p50 (gateway)",
+      "Label": "",
+      "Value": 0.001360753301809881,
+      "Unit": "s",
+      "Err": ""
+    },
+    {
+      "Title": "DB statement p95 (gateway)",
+      "Label": "",
+      "Value": 0.004897466039707419,
+      "Unit": "s",
+      "Err": ""
+    },
+    {
+      "Title": "DB statement p99 (gateway)",
+      "Label": "",
+      "Value": 0.013389240506329118,
+      "Unit": "s",
+      "Err": ""
+    },
+    {
+      "Title": "Peak DB pool in use (gateway)",
+      "Label": "instance=host.docker.internal:9102,job=ocpp-gateway,service=ocpp-gateway",
+      "Value": 1,
+      "Unit": "conns",
+      "Err": ""
+    },
+    {
+      "Title": "DB pool max (gateway)",
+      "Label": "instance=host.docker.internal:9102,job=ocpp-gateway,service=ocpp-gateway",
+      "Value": 10,
+      "Unit": "conns",
+      "Err": ""
+    },
+    {
+      "Title": "Times a caller waited for a free DB connection",
+      "Label": "instance=host.docker.internal:9102,job=ocpp-gateway,service=ocpp-gateway",
+      "Value": 2.1166666666666667,
+      "Unit": "waits",
+      "Err": ""
+    },
+    {
+      "Title": "Events published to Kafka per second",
+      "Label": "",
+      "Value": 13.825,
+      "Unit": "events/s",
+      "Err": ""
+    },
+    {
+      "Title": "Events processed OK per second",
+      "Label": "consumer=gridpulse-session-worker",
+      "Value": 10.72,
+      "Unit": "events/s",
+      "Err": ""
+    },
+    {
+      "Title": "Peak outbox pending",
+      "Label": "",
+      "Value": 16,
+      "Unit": "events",
+      "Err": ""
+    },
+    {
+      "Title": "Peak age of oldest pending outbox event",
+      "Label": "",
+      "Value": 0.44175,
+      "Unit": "s",
+      "Err": ""
+    },
+    {
+      "Title": "Peak consumer lag",
+      "Label": "group=gridpulse-session-worker",
+      "Value": 2,
+      "Unit": "records",
+      "Err": ""
+    },
+    {
+      "Title": "Average CPU by process",
+      "Label": "job=monitor",
+      "Value": 0.000625,
+      "Unit": "cores",
+      "Err": ""
+    },
+    {
+      "Title": "Average CPU by process",
+      "Label": "job=ocpp-gateway",
+      "Value": 0.03502604166666667,
+      "Unit": "cores",
+      "Err": ""
+    },
+    {
+      "Title": "Average CPU by process",
+      "Label": "job=outbox-publisher",
+      "Value": 0.005989583333333333,
+      "Unit": "cores",
+      "Err": ""
+    },
+    {
+      "Title": "Average CPU by process",
+      "Label": "job=session-worker",
+      "Value": 0.007125,
+      "Unit": "cores",
+      "Err": ""
+    },
+    {
+      "Title": "Peak memory by process",
+      "Label": "job=monitor",
+      "Value": 26.03515625,
+      "Unit": "MiB",
+      "Err": ""
+    },
+    {
+      "Title": "Peak memory by process",
+      "Label": "job=ocpp-gateway",
+      "Value": 31.7421875,
+      "Unit": "MiB",
+      "Err": ""
+    },
+    {
+      "Title": "Peak memory by process",
+      "Label": "job=outbox-publisher",
+      "Value": 31.41015625,
+      "Unit": "MiB",
+      "Err": ""
+    },
+    {
+      "Title": "Peak memory by process",
+      "Label": "job=session-worker",
+      "Value": 29.8984375,
+      "Unit": "MiB",
+      "Err": ""
+    },
+    {
+      "Title": "Connections closed for policy reasons",
+      "Label": "",
+      "Value": 0,
+      "Unit": "",
+      "Err": "no data"
+    }
+  ],
+  "unexpected_drops": 0,
+  "window": {
+    "Window": 120000000000,
+    "Total": 2334,
+    "OK": 2334,
+    "CallErrors": 0,
+    "Timeouts": 0,
+    "CallsPerSecond": 19.45,
+    "OKPerSecond": 19.45,
+    "Overall": {
+      "N": 2334,
+      "P50": 8852800,
+      "P95": 29417800,
+      "P99": 83681700,
+      "Max": 334498700
+    },
+    "ByAction": {
+      "Authorize": {
+        "N": 95,
+        "P50": 3016100,
+        "P95": 16751400,
+        "P99": 99370500,
+        "Max": 99370500
+      },
+      "Heartbeat": {
+        "N": 600,
+        "P50": 4292100,
+        "P95": 13915600,
+        "P99": 32643200,
+        "Max": 135844900
+      },
+      "MeterValues": {
+        "N": 1099,
+        "P50": 12379800,
+        "P95": 35034900,
+        "P99": 96353900,
+        "Max": 334498700
+      },
+      "StartTransaction": {
+        "N": 95,
+        "P50": 10300700,
+        "P95": 32406700,
+        "P99": 231535400,
+        "Max": 231535400
+      },
+      "StatusNotification": {
+        "N": 360,
+        "P50": 8334800,
+        "P95": 35171400,
+        "P99": 93494300,
+        "Max": 170811700
+      },
+      "StopTransaction": {
+        "N": 85,
+        "P50": 7621100,
+        "P95": 39400800,
+        "P99": 155453800,
+        "Max": 155453800
+      }
+    }
+  }
+}

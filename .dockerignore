@@ -1,0 +1,9 @@
+.git
+.github
+.env
+bin
+*.exe
+docs
+deploy
+frontend
+**/node_modules

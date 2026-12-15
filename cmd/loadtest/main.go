@@ -13,7 +13,7 @@ import (
 
 type options struct {
 	url, prefix, password, tag, promURL, machine, outDir, label string
-	stations, first                                              int
+	stations, first ,width                                              int
 	duration, ramp, warmup, heartbeat, meterEvery                time.Duration
 	sessionLen, idle, drain                                      time.Duration
 	noSessions                                                   bool
@@ -26,6 +26,7 @@ func main() {
 	flag.StringVar(&o.prefix, "prefix", "CP-LT-", "station code prefix")
 	flag.IntVar(&o.first, "first", 1, "number of the first station (CP-LT-0001)")
 	flag.IntVar(&o.stations, "stations", 10, "number of simulated stations")
+	flag.IntVar(&o.width, "width", 4, "digits in the station number (CP-LT-0001 has 4, CP-DEL-001 has 3)")
 	flag.StringVar(&o.password, "password", "secret123", "station password")
 	flag.StringVar(&o.tag, "tag", "TAG-DRIVER-1", "RFID tag used for sessions")
 	flag.DurationVar(&o.duration, "duration", 2*time.Minute, "measured steady-state window")

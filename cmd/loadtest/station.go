@@ -200,7 +200,7 @@ func (s *station) status(l *link, st string) error {
 
 func runStation(ctx context.Context, o *options, col *collector, idx int, _ time.Time) {
 	s := &station{
-		id:      fmt.Sprintf("%s%04d", o.prefix, o.first+idx),
+		id:      fmt.Sprintf("%s%0*d", o.prefix, o.width, o.first+idx),
 		o:       o,
 		col:     col,
 		rng:     rand.New(rand.NewSource(o.seed + int64(idx))),

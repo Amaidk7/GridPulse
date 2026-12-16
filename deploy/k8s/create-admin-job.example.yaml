@@ -1,0 +1,26 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: create-admin
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: create-admin, app.kubernetes.io/part-of: gridpulse }
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: admin
+          image: gridpulse/admin:dev
+          imagePullPolicy: IfNotPresent
+          args: ["create-user", "-email", "admin@demo.test", "-role", "tenant_admin"]
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: gridpulse-secrets, key: DATABASE_URL } }
+            - name: GP_PASSWORD
+              valueFrom: { secretKeyRef: { name: gridpulse-admin, key: GP_PASSWORD } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }

@@ -1,0 +1,272 @@
+apiVersion: v1
+kind: Service
+metadata: { name: api }
+spec:
+  selector: { app.kubernetes.io/name: api }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: ocpp-gateway }
+spec:
+  selector: { app.kubernetes.io/name: ocpp-gateway }
+  ports: [{ name: ocpp, port: 9000, targetPort: ocpp }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: live-gateway }
+spec:
+  selector: { app.kubernetes.io/name: live-gateway }
+  ports: [{ name: http, port: 8081, targetPort: http }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: frontend }
+spec:
+  selector: { app.kubernetes.io/name: frontend }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  labels: { app.kubernetes.io/name: api, app.kubernetes.io/part-of: gridpulse }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: api }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: api, app.kubernetes.io/part-of: gridpulse, gridpulse.io/exposure: public }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9101", prometheus.io/path: /metrics }
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: api
+          image: gridpulse/api:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: http, containerPort: 8080 }, { name: metrics, containerPort: 9101 }]
+          envFrom: [{ configMapRef: { name: gridpulse-config } }]
+          env: [{ name: DATABASE_URL, valueFrom: { secretKeyRef: { name: gridpulse-secrets, key: DATABASE_URL } } }]
+          readinessProbe: { httpGet: { path: /readyz, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: metrics }, periodSeconds: 10, failureThreshold: 6 }
+          resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: 500m, memory: 256Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ocpp-gateway
+  labels: { app.kubernetes.io/name: ocpp-gateway, app.kubernetes.io/part-of: gridpulse }
+spec:
+  replicas: 1                 # station registry memory mein hai: do replicas = commands galat gateway par
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: ocpp-gateway }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: ocpp-gateway, app.kubernetes.io/part-of: gridpulse, gridpulse.io/exposure: public }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9102", prometheus.io/path: /metrics }
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: ocpp-gateway
+          image: gridpulse/ocpp-gateway:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: ocpp, containerPort: 9000 }, { name: metrics, containerPort: 9102 }]
+          envFrom: [{ configMapRef: { name: gridpulse-config } }]
+          env: [{ name: DATABASE_URL, valueFrom: { secretKeyRef: { name: gridpulse-secrets, key: DATABASE_URL } } }]
+          readinessProbe: { httpGet: { path: /healthz, port: metrics }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: metrics }, periodSeconds: 10, failureThreshold: 6 }
+          resources: { requests: { cpu: 100m, memory: 64Mi }, limits: { cpu: "1", memory: 256Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: live-gateway
+  labels: { app.kubernetes.io/name: live-gateway, app.kubernetes.io/part-of: gridpulse }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: live-gateway }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: live-gateway, app.kubernetes.io/part-of: gridpulse, gridpulse.io/exposure: public }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9107", prometheus.io/path: /metrics }
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: live-gateway
+          image: gridpulse/live-gateway:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: http, containerPort: 8081 }, { name: metrics, containerPort: 9107 }]
+          envFrom: [{ configMapRef: { name: gridpulse-config } }]
+          env: [{ name: DATABASE_URL, valueFrom: { secretKeyRef: { name: gridpulse-secrets, key: DATABASE_URL } } }]
+          readinessProbe: { httpGet: { path: /healthz, port: metrics }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: metrics }, periodSeconds: 10, failureThreshold: 6 }
+          resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: 500m, memory: 256Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: outbox-publisher
+  labels: { app.kubernetes.io/name: outbox-publisher, app.kubernetes.io/part-of: gridpulse }
+spec:
+  replicas: 1                 # order ki dhaarna: ek hi publisher
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: outbox-publisher }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: outbox-publisher, app.kubernetes.io/part-of: gridpulse }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9103", prometheus.io/path: /metrics }
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: outbox-publisher
+          image: gridpulse/outbox-publisher:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: metrics, containerPort: 9103 }]
+          envFrom: [{ configMapRef: { name: gridpulse-config } }]
+          env: [{ name: DATABASE_URL, valueFrom: { secretKeyRef: { name: gridpulse-secrets, key: DATABASE_URL } } }]
+          livenessProbe: { httpGet: { path: /healthz, port: metrics }, periodSeconds: 10, failureThreshold: 6 }
+          resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: 500m, memory: 256Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: session-worker
+  labels: { app.kubernetes.io/name: session-worker, app.kubernetes.io/part-of: gridpulse }
+spec:
+  replicas: 2                 # consumer group; topic mein 3 partitions, isliye 3 se zyada replicas bekaar
+  selector:
+    matchLabels: { app.kubernetes.io/name: session-worker }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: session-worker, app.kubernetes.io/part-of: gridpulse }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9104", prometheus.io/path: /metrics }
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: session-worker
+          image: gridpulse/session-worker:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: metrics, containerPort: 9104 }]
+          envFrom: [{ configMapRef: { name: gridpulse-config } }]
+          env: [{ name: DATABASE_URL, valueFrom: { secretKeyRef: { name: gridpulse-secrets, key: DATABASE_URL } } }]
+          livenessProbe: { httpGet: { path: /healthz, port: metrics }, periodSeconds: 10, failureThreshold: 6 }
+          resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: 500m, memory: 256Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: monitor
+  labels: { app.kubernetes.io/name: monitor, app.kubernetes.io/part-of: gridpulse }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: monitor }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: monitor, app.kubernetes.io/part-of: gridpulse }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9105", prometheus.io/path: /metrics }
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: monitor
+          image: gridpulse/monitor:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: metrics, containerPort: 9105 }]
+          envFrom: [{ configMapRef: { name: gridpulse-config } }]
+          env: [{ name: DATABASE_URL, valueFrom: { secretKeyRef: { name: gridpulse-secrets, key: DATABASE_URL } } }]
+          livenessProbe: { httpGet: { path: /healthz, port: metrics }, periodSeconds: 10, failureThreshold: 6 }
+          resources: { requests: { cpu: 20m, memory: 48Mi }, limits: { cpu: 300m, memory: 192Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smart-charging
+  labels: { app.kubernetes.io/name: smart-charging, app.kubernetes.io/part-of: gridpulse }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: smart-charging }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: smart-charging, app.kubernetes.io/part-of: gridpulse }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9106", prometheus.io/path: /metrics }
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: smart-charging
+          image: gridpulse/smart-charging:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: metrics, containerPort: 9106 }]
+          envFrom: [{ configMapRef: { name: gridpulse-config } }]
+          env: [{ name: DATABASE_URL, valueFrom: { secretKeyRef: { name: gridpulse-secrets, key: DATABASE_URL } } }]
+          livenessProbe: { httpGet: { path: /healthz, port: metrics }, periodSeconds: 10, failureThreshold: 6 }
+          resources: { requests: { cpu: 20m, memory: 48Mi }, limits: { cpu: 300m, memory: 192Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels: { app.kubernetes.io/name: frontend, app.kubernetes.io/part-of: gridpulse }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: frontend }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: frontend, app.kubernetes.io/part-of: gridpulse, gridpulse.io/exposure: public }
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: frontend
+          image: gridpulse/frontend:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { cpu: 200m, memory: 64Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]

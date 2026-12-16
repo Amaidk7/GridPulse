@@ -1,0 +1,54 @@
+# Pehle sab ingress band, phir sirf zaroori raaste kholo.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-ingress }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+# Bahar se sirf ingress controller, sirf public pods tak
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-public-from-ingress-controller }
+spec:
+  podSelector: { matchLabels: { gridpulse.io/exposure: public } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+      ports: [{ protocol: TCP, port: 8080 }, { protocol: TCP, port: 8081 }, { protocol: TCP, port: 9000 }]
+---
+# Frontend (nginx) apne proxy ke liye api aur live-gateway tak pahunch sake
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-frontend-to-backends }
+spec:
+  podSelector:
+    matchExpressions: [{ key: app.kubernetes.io/name, operator: In, values: [api, live-gateway] }]
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: frontend } } }]
+      ports: [{ protocol: TCP, port: 8080 }, { protocol: TCP, port: 8081 }]
+---
+# Prometheus (namespace "monitoring") sirf metrics ports scrape kare
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-prometheus-scrape }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/part-of: gridpulse } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+      ports: [{ protocol: TCP, port: 9101, endPort: 9107 }]
+---
+# Database, Redis, Kafka sirf GridPulse ke pods se
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-app-to-infra }
+spec:
+  podSelector: { matchLabels: { gridpulse.io/tier: infra } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/part-of: gridpulse } } }]
+      ports: [{ protocol: TCP, port: 5432 }, { protocol: TCP, port: 6379 }, { protocol: TCP, port: 9092 }]

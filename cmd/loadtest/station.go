@@ -272,6 +272,7 @@ func (s *station) session(ctx context.Context) (bool, error) {
 			return true, err
 		}
 		s.openTx = 0
+		s.col.sessionsStopped.Add(1)
 	}
 	if err := s.status(l, "Available"); fatal(err) {
 		return true, err

@@ -1,7 +1,9 @@
 # 5-minute demo
 
-Setup before you start (not part of the 5 minutes): stack running, admin user created, demo traffic running
-(see README quick start). Open four tabs: dashboard (8088), Grafana (3000), Jaeger (16686), Prometheus alerts (9090/alerts).
+Setup before you start (not part of the 5 minutes): stack running, admin user created. For the demo use the real
+simulator, not the compose `loadtest` container: the simulator obeys RemoteStop and charging profiles, the load generator
+only answers "Accepted". Stop the load generator (`docker compose -f docker-compose.stack.yml --profile demo stop loadtest`)
+and run `go run ./cmd/simulator -count 5 -heartbeat 5s -session-every 5s -charge-time 60s` on the host. Open four tabs: dashboard (8088), Grafana (3000), Jaeger (16686), Prometheus alerts (9090/alerts).
 
 **1. Live dashboard (45 s).** Overview page: five stations online, sessions starting and stopping, energy counters moving.
 Say: "Chargers talk OCPP 1.6-J over WebSocket. Every state change is written to PostgreSQL together with an outbox event,

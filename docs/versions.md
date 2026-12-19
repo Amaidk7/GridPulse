@@ -1,4 +1,4 @@
-- Go: go1.27.4
+- Go: go1.27.5
 - PostgreSQL image: postgres:16-alpine
 - Redis image: redis:7-alpine
 - Kafka image: apache/kafka:3.9.0

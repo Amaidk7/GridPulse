@@ -93,7 +93,7 @@ services:
 
   migrate:
     image: gridpulse/migrate:dev
-    build: { context: ., args: { SERVICE: migrate, GO_VERSION: "${GO_VERSION:-1.27.4}" } }
+    build: { context: ., args: { SERVICE: migrate, GO_VERSION: "${GO_VERSION:-1.27.5}" } }
     restart: "no"
     read_only: true
     cap_drop: [ALL]
@@ -107,38 +107,38 @@ services:
   api:
     <<: *app
     image: gridpulse/api:dev
-    build: { context: ., args: { SERVICE: api, GO_VERSION: "${GO_VERSION:-1.27.4}" } }
+    build: { context: ., args: { SERVICE: api, GO_VERSION: "${GO_VERSION:-1.27.5}" } }
 
   ocpp-gateway:
     <<: *app
     image: gridpulse/ocpp-gateway:dev
-    build: { context: ., args: { SERVICE: ocpp-gateway, GO_VERSION: "${GO_VERSION:-1.27.4}" } }
+    build: { context: ., args: { SERVICE: ocpp-gateway, GO_VERSION: "${GO_VERSION:-1.27.5}" } }
     ports: ["9000:9000"]   # chargers yahan connect hote hain
 
   live-gateway:
     <<: *app
     image: gridpulse/live-gateway:dev
-    build: { context: ., args: { SERVICE: live-gateway, GO_VERSION: "${GO_VERSION:-1.27.4}" } }
+    build: { context: ., args: { SERVICE: live-gateway, GO_VERSION: "${GO_VERSION:-1.27.5}" } }
 
   outbox-publisher:
     <<: *app
     image: gridpulse/outbox-publisher:dev
-    build: { context: ., args: { SERVICE: outbox-publisher, GO_VERSION: "${GO_VERSION:-1.27.4}" } }
+    build: { context: ., args: { SERVICE: outbox-publisher, GO_VERSION: "${GO_VERSION:-1.27.5}" } }
 
   session-worker:
     <<: *app
     image: gridpulse/session-worker:dev
-    build: { context: ., args: { SERVICE: session-worker, GO_VERSION: "${GO_VERSION:-1.27.4}" } }
+    build: { context: ., args: { SERVICE: session-worker, GO_VERSION: "${GO_VERSION:-1.27.5}" } }
 
   monitor:
     <<: *app
     image: gridpulse/monitor:dev
-    build: { context: ., args: { SERVICE: monitor, GO_VERSION: "${GO_VERSION:-1.27.4}" } }
+    build: { context: ., args: { SERVICE: monitor, GO_VERSION: "${GO_VERSION:-1.27.5}" } }
 
   smart-charging:
     <<: *app
     image: gridpulse/smart-charging:dev
-    build: { context: ., args: { SERVICE: smart-charging, GO_VERSION: "${GO_VERSION:-1.27.4}" } }
+    build: { context: ., args: { SERVICE: smart-charging, GO_VERSION: "${GO_VERSION:-1.27.5}" } }
 
   frontend:
     image: gridpulse/frontend:dev
@@ -186,7 +186,7 @@ services:
   admin:   # docker compose ... --profile tools run --rm admin create-user ...
     profiles: ["tools"]
     image: gridpulse/admin:dev
-    build: { context: ., args: { SERVICE: admin, GO_VERSION: "${GO_VERSION:-1.27.4}" } }
+    build: { context: ., args: { SERVICE: admin, GO_VERSION: "${GO_VERSION:-1.27.5}" } }
     restart: "no"
     read_only: true
     cap_drop: [ALL]
@@ -198,7 +198,7 @@ services:
   loadtest:   # demo traffic: 5 stations (CP-DEL-001...005) charge-start-stop karte rehte hain
     profiles: ["demo"]
     image: gridpulse/loadtest:dev
-    build: { context: ., args: { SERVICE: loadtest, GO_VERSION: "${GO_VERSION:-1.27.4}" } }
+    build: { context: ., args: { SERVICE: loadtest, GO_VERSION: "${GO_VERSION:-1.27.5}" } }
     restart: unless-stopped
     read_only: true
     tmpfs: [/tmp]

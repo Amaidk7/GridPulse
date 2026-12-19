@@ -21,9 +21,10 @@ import (
 func Tracer() trace.Tracer { return otel.Tracer("gridpulse") }
 
 // Init OTLP/HTTP exporter ke saath tracing shuru karta hai.
-//   OTEL_EXPORTER_OTLP_ENDPOINT  host:port (default localhost:4318)
-//   TRACING_ENABLED=false        band karne ke liye
-//   TRACE_SAMPLE_RATIO           0 se 1 (default 1 = sab traces; asli load par ghatao)
+//
+//	OTEL_EXPORTER_OTLP_ENDPOINT  host:port (default localhost:4318)
+//	TRACING_ENABLED=false        band karne ke liye
+//	TRACE_SAMPLE_RATIO           0 se 1 (default 1 = sab traces; asli load par ghatao)
 func Init(ctx context.Context, service string, log *slog.Logger) (shutdown func(context.Context) error, err error) {
 	noop := func(context.Context) error { return nil }
 	if os.Getenv("TRACING_ENABLED") == "false" {

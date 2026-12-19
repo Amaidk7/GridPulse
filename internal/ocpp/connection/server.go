@@ -1,4 +1,3 @@
-
 package connection
 
 import (
@@ -187,8 +186,8 @@ func (s *Server) run(st *station.Station, conn *websocket.Conn) {
 			return
 		}
 		_ = conn.SetReadDeadline(time.Now().Add(pongWait))
-		
-				if msgType != websocket.TextMessage {
+
+		if msgType != websocket.TextMessage {
 			s.closeForPolicy(log, conn, &endReason, websocket.CloseUnsupportedData, "binary_frame", "OCPP-J frames must be text")
 			return
 		}

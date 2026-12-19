@@ -92,7 +92,6 @@ type SessionStoppedPayload struct {
 	StoppedAt     time.Time `json:"stopped_at"`
 }
 
-
 const TopicStationFault = "gridpulse.station.fault.v1"
 
 const (
@@ -121,7 +120,6 @@ type FaultResolvedPayload struct {
 	ResolvedAt  time.Time `json:"resolved_at"`
 }
 
-
 const TopicCommandResult = "gridpulse.command.result.v1"
 
 const (
@@ -140,8 +138,6 @@ type CommandResultPayload struct {
 	RequestedBy string `json:"requested_by"`
 	Error       string `json:"error,omitempty"`
 }
-
-
 
 const TopicSitePower = "gridpulse.site.power.v1"
 

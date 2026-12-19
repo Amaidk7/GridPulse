@@ -8,14 +8,14 @@ import (
 )
 
 type Config struct {
-	AppEnv      string
-	HTTPAddr    string
-	LiveAddr string // live dashboard stream (SSE)
+	AppEnv       string
+	HTTPAddr     string
+	LiveAddr     string // live dashboard stream (SSE)
 	RedisAddr    string
 	CookieSecure bool // HTTPS par true karo
-	OCPPAddr    string
-	DatabaseURL string
-	LogLevel    string
+	OCPPAddr     string
+	DatabaseURL  string
+	LogLevel     string
 	KafkaBrokers []string
 
 	HeartbeatIntervalSeconds int // station ko kitne second mein heartbeat bhejna hai
@@ -25,7 +25,7 @@ type Config struct {
 	StormThreshold           int // is khidki mein itne connects ya zyada = storm
 	MonitorIntervalSeconds   int // monitor kitni der mein check chalaye
 
-	SmartChargingIntervalSeconds int // smart-charging worker kitni der mein site evaluate kare
+	SmartChargingIntervalSeconds  int // smart-charging worker kitni der mein site evaluate kare
 	ReservationNoShowGraceSeconds int // reservation start ke itne second baad bhi session na aaye to no-show
 }
 

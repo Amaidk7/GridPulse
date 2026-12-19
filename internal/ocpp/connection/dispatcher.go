@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/Amaidk7/gridpulse/internal/metrics"
 	"github.com/Amaidk7/gridpulse/internal/ocpp/frame"
+	"github.com/google/uuid"
 )
 
 const dispatchInterval = 500 * time.Millisecond

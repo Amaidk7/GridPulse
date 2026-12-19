@@ -12,7 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
+
 	"sync"
 	"syscall"
 	"time"
@@ -48,8 +48,8 @@ type activeSession struct {
 	connector int
 	txID      int
 	stop      chan string // remote stop ka reason yahan aata hai
-	limited bool  // SetChargingProfile se limit mili?
-	limitW  int64 // watts
+	limited   bool        // SetChargingProfile se limit mili?
+	limitW    int64       // watts
 }
 
 type sim struct {
@@ -574,18 +574,4 @@ func (s *sim) sendStop(call callFn, idTag string, txID int, reason string) error
 		}
 	}
 	return nil
-}
-
-func (s *sim) meterValues(connector, txID int) actions.MeterValuesReq {
-	return actions.MeterValuesReq{
-		ConnectorID:   connector,
-		TransactionID: &txID,
-		MeterValue: []actions.MeterValue{{
-			Timestamp: nowStr(),
-			SampledValue: []actions.SampledValue{
-				{Value: strconv.Itoa(s.meterWh), Measurand: "Energy.Active.Import.Register", Unit: "Wh"},
-				{Value: strconv.Itoa(int(s.opts.powerKW * 1000)), Measurand: "Power.Active.Import", Unit: "W"},
-			},
-		}},
-	}
 }

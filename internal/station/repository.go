@@ -8,7 +8,6 @@ import (
 	"errors"
 	"time"
 
-
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -104,7 +103,6 @@ func (r *Repo) SetOffline(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-
 // BeginConnection: generation badhata hai aur 'connected' event likhta hai.
 func (r *Repo) BeginConnection(ctx context.Context, id uuid.UUID) (int64, error) {
 	var gen int64
@@ -171,8 +169,6 @@ func (r *Repo) EndConnection(ctx context.Context, id uuid.UUID, gen int64, reaso
 	})
 	return superseded, err
 }
-
-
 
 // KickRequests: in stations ke liye "connection kaato" ka request kab hua (agar hua ho).
 func (r *Repo) KickRequests(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]time.Time, error) {

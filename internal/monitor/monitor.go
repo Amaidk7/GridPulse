@@ -6,13 +6,13 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/Amaidk7/gridpulse/internal/alerts"
 	"github.com/Amaidk7/gridpulse/internal/commands"
 	"github.com/Amaidk7/gridpulse/internal/reservation"
 	"github.com/Amaidk7/gridpulse/internal/station"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Config struct {
@@ -104,7 +104,7 @@ func (m *Monitor) checkHeartbeats(ctx context.Context) error {
 			if err := station.EmitConnectionChanged(ctx, tx, s.tenantID, s.id, "offline", "heartbeat_timeout", s.gen); err != nil {
 				return err
 			}
-			
+
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO connection_events (station_id, event, generation, reason)
 				VALUES ($1, 'timeout', $2, 'no heartbeat within grace period')`, s.id, s.gen); err != nil {
@@ -282,8 +282,6 @@ func (m *Monitor) checkStorms(ctx context.Context) error {
 	})
 }
 
-
-
 // ---------- Command timeouts ----------
 
 func (m *Monitor) checkCommandTimeouts(ctx context.Context) error {
@@ -298,8 +296,6 @@ func (m *Monitor) checkCommandTimeouts(ctx context.Context) error {
 		return nil
 	})
 }
-
-
 
 // ---------- Reservation no-show ----------
 

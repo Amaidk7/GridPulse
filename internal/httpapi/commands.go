@@ -67,7 +67,6 @@ func CreateCommand(db *pgxpool.Pool, repo *commands.Repo, log *slog.Logger) http
 		err := db.QueryRow(ctx, `
 			SELECT id, tenant_id, connection_status FROM stations
 			WHERE station_code = $1 AND tenant_id = $2 ORDER BY created_at LIMIT 1`, r.PathValue("code"), scopeTenant(r)).
-
 			Scan(&stationID, &tenantID, &connStatus)
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeProblem(w, http.StatusNotFound, "station_not_found", "no station with this code")

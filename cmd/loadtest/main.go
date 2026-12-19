@@ -13,11 +13,11 @@ import (
 
 type options struct {
 	url, prefix, password, tag, promURL, machine, outDir, label string
-	stations, first ,width                                              int
-	duration, ramp, warmup, heartbeat, meterEvery                time.Duration
-	sessionLen, idle, drain                                      time.Duration
-	noSessions                                                   bool
-	seed                                                         int64
+	stations, first, width                                      int
+	duration, ramp, warmup, heartbeat, meterEvery               time.Duration
+	sessionLen, idle, drain                                     time.Duration
+	noSessions                                                  bool
+	seed                                                        int64
 }
 
 func main() {

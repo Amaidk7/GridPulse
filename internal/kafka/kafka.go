@@ -36,7 +36,6 @@ func NewConsumer(brokers []string, group string, topics ...string) (*kgo.Client,
 	)
 }
 
-
 // NewDirectConsumer bina consumer group ke saare partitions ko END se padhta hai.
 // Live dashboard ko sirf "ab se" ke events chahiye, purane nahi, aur koi offset save nahi hota.
 func NewDirectConsumer(brokers []string, topics ...string) (*kgo.Client, error) {
@@ -46,9 +45,6 @@ func NewDirectConsumer(brokers []string, topics ...string) (*kgo.Client, error) 
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtEnd()),
 	)
 }
-
-
-
 
 // HeaderMap Kafka record ke headers ko map banata hai (traceparent nikalne ke liye).
 func HeaderMap(hs []kgo.RecordHeader) map[string]string {

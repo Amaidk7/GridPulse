@@ -6,12 +6,12 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Amaidk7/gridpulse/internal/events"
+	"github.com/Amaidk7/gridpulse/internal/metrics"
+	"github.com/Amaidk7/gridpulse/internal/outbox"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/Amaidk7/gridpulse/internal/metrics"
-	"github.com/Amaidk7/gridpulse/internal/events"
-	"github.com/Amaidk7/gridpulse/internal/outbox"
 )
 
 // Allowlist: sirf ye do command types station tak ja sakte hain.
@@ -150,6 +150,7 @@ func CreateTx(ctx context.Context, tx pgx.Tx, p CreateParams) (Created, error) {
 	}
 	return c, nil
 }
+
 // ---------- Gateway: claim aur send ----------
 
 type Claimed struct {

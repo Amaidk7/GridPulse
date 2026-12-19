@@ -10,16 +10,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Amaidk7/gridpulse/internal/commands"
 	"github.com/Amaidk7/gridpulse/internal/config"
+	"github.com/Amaidk7/gridpulse/internal/connector"
 	"github.com/Amaidk7/gridpulse/internal/database"
+	"github.com/Amaidk7/gridpulse/internal/idtag"
 	"github.com/Amaidk7/gridpulse/internal/observability"
 	"github.com/Amaidk7/gridpulse/internal/ocpp/connection"
 	"github.com/Amaidk7/gridpulse/internal/ocpp/handlers"
-	"github.com/Amaidk7/gridpulse/internal/station"
-	"github.com/Amaidk7/gridpulse/internal/connector"
-	"github.com/Amaidk7/gridpulse/internal/idtag"
 	"github.com/Amaidk7/gridpulse/internal/session"
-	"github.com/Amaidk7/gridpulse/internal/commands"
+	"github.com/Amaidk7/gridpulse/internal/station"
 )
 
 func main() {

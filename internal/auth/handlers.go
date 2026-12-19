@@ -5,14 +5,14 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	
+
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/Amaidk7/gridpulse/internal/metrics"
 	"github.com/Amaidk7/gridpulse/internal/clientip"
+	"github.com/Amaidk7/gridpulse/internal/metrics"
+	"github.com/google/uuid"
 )
 
 type Handlers struct {

@@ -120,6 +120,7 @@ func (r *Repo) Start(ctx context.Context, tenantID, stationID uuid.UUID, connect
 	})
 	return res, err
 }
+
 // ---------- Meter samples ----------
 
 type Sample struct {

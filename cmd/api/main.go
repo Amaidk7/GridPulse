@@ -67,9 +67,9 @@ func main() {
 	})
 
 	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: otelhttp.NewHandler(handler, "api",
-			otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string {
-				return r.Method + " " + r.URL.Path
-			})), ReadHeaderTimeout: 5 * time.Second}
+		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string {
+			return r.Method + " " + r.URL.Path
+		})), ReadHeaderTimeout: 5 * time.Second}
 
 	go func() {
 		logger.Info("api listening", "addr", cfg.HTTPAddr)

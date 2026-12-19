@@ -19,7 +19,9 @@ import (
 
 const advisoryLockKey = 727274 // do migrate ek saath na chalein
 
-func isSeed(name string) bool { return strings.HasPrefix(name, "998_") || strings.HasPrefix(name, "999_") }
+func isSeed(name string) bool {
+	return strings.HasPrefix(name, "998_") || strings.HasPrefix(name, "999_")
+}
 
 func main() {
 	baseline := flag.Bool("baseline", false, "mark files as applied WITHOUT running them (for a database that was set up by hand)")

@@ -13,9 +13,9 @@ import (
 	"github.com/Amaidk7/gridpulse/internal/idtag"
 	"github.com/Amaidk7/gridpulse/internal/ocpp/actions"
 	"github.com/Amaidk7/gridpulse/internal/ocpp/frame"
+	"github.com/Amaidk7/gridpulse/internal/outbox"
 	"github.com/Amaidk7/gridpulse/internal/session"
 	"github.com/Amaidk7/gridpulse/internal/station"
-	"github.com/Amaidk7/gridpulse/internal/outbox"
 )
 
 type Handler struct {
@@ -181,7 +181,7 @@ func (h *Handler) startTransaction(ctx context.Context, st *station.Station, f *
 			"station", st.Code, "connector", req.ConnectorID)
 		return result(f.ID, actions.StartTransactionResp{IDTagInfo: actions.IDTagInfo{Status: "Blocked"}})
 	}
-	
+
 	if res.ConcurrentTx {
 		h.Log.Warn("start refused: connector already has an active session", "station", st.Code, "connector", req.ConnectorID)
 		return result(f.ID, actions.StartTransactionResp{IDTagInfo: actions.IDTagInfo{Status: "ConcurrentTx"}})
@@ -328,8 +328,10 @@ func result(id string, payload any) []byte {
 	return b
 }
 
-func violation(id, msg string) []byte  { return frame.NewCallError(id, "FormationViolation", msg) }
-func constraint(id, msg string) []byte { return frame.NewCallError(id, "PropertyConstraintViolation", msg) }
+func violation(id, msg string) []byte { return frame.NewCallError(id, "FormationViolation", msg) }
+func constraint(id, msg string) []byte {
+	return frame.NewCallError(id, "PropertyConstraintViolation", msg)
+}
 func internalErr(id string) []byte {
 	return frame.NewCallError(id, "InternalError", "could not process request")
 }

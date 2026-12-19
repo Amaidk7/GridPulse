@@ -17,7 +17,8 @@ func TestBucketAllowsBurstThenBlocksThenRefills(t *testing.T) {
 		t.Fatal("6th immediate message must be blocked")
 	}
 	now = now.Add(200 * time.Millisecond) // 2 tokens wapas
-	if !b.allow(now) || !b.allow(now) {
+	first, second := b.allow(now), b.allow(now)
+	if !first || !second {
 		t.Fatal("refill must allow 2 messages")
 	}
 	if b.allow(now) {

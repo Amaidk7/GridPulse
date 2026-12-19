@@ -5,8 +5,8 @@ import (
 	"log"
 	"os"
 	"os/signal"
-	"syscall"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/Amaidk7/gridpulse/internal/config"
@@ -57,8 +57,6 @@ func main() {
 	_ = runner.Run(ctx)
 	logger.Info("session worker stopped")
 }
-
-
 
 // Sirf development ke liye: lag aur alert dikhane ke liye har event par jaanbujh ke deri (milliseconds).
 func artificialDelay() time.Duration {

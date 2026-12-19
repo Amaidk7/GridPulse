@@ -87,7 +87,8 @@ curl -s -c jar -H "$H" -H 'Content-Type: application/json' \
 # fleet overview: station counts, active sessions, open alerts, site power
 curl -s -b jar $BASE/overview
 
-# remote stop of a running session (take transaction_id from GET /sessions?status=Metering)
+
+ (take transaction_id from GET /sessions?status=Metering)
 curl -s -b jar -H "$H" -H 'Content-Type: application/json' \
   -d '{"type":"RemoteStopTransaction","transaction_id":123,"reason":"operator_requested"}' \
   $BASE/stations/CP-DEL-001/commands

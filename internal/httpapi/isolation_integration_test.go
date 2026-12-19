@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
-	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,14 +25,14 @@ import (
 )
 
 const (
-	tenantA = "11111111-1111-1111-1111-111111111111"
-	tenantB = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
-	siteB   = "bbbbbbbb-0000-0000-0000-000000000001"
+	tenantA  = "11111111-1111-1111-1111-111111111111"
+	tenantB  = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+	siteB    = "bbbbbbbb-0000-0000-0000-000000000001"
 	stationB = "bbbbbbbb-0000-0000-0000-0000000000a1"
-	sessB   = "bbbbbbbb-0000-0000-0000-0000000000d1"
-	alertB  = "bbbbbbbb-0000-0000-0000-0000000000e1"
-	cmdB    = "bbbbbbbb-0000-0000-0000-0000000000f1"
-	resB    = "bbbbbbbb-0000-0000-0000-000000000051"
+	sessB    = "bbbbbbbb-0000-0000-0000-0000000000d1"
+	alertB   = "bbbbbbbb-0000-0000-0000-0000000000e1"
+	cmdB     = "bbbbbbbb-0000-0000-0000-0000000000f1"
+	resB     = "bbbbbbbb-0000-0000-0000-000000000051"
 )
 
 // Tenant B ke data mein ye markers hain: tenant A ke kisi jawab mein inmein se kuch nahi aana chahiye.
@@ -98,10 +98,10 @@ func setup(t *testing.T) *env {
 	}
 
 	e := &env{
-		srv:   srv,
-		pool:  pool,
-		tokA:  mk(tenantA, "itest-a-admin@isolation.test", auth.RoleTenantAdmin),
-		tokB:  mk(tenantB, "itest-b-admin@isolation.test", auth.RoleTenantAdmin),
+		srv:    srv,
+		pool:   pool,
+		tokA:   mk(tenantA, "itest-a-admin@isolation.test", auth.RoleTenantAdmin),
+		tokB:   mk(tenantB, "itest-b-admin@isolation.test", auth.RoleTenantAdmin),
 		tokOpA: mk(tenantA, "itest-a-operator@isolation.test", auth.RoleOperator),
 	}
 	t.Cleanup(func() {
@@ -233,8 +233,6 @@ func TestIsolationTenantACannotReachTenantB(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
-
-
 
 // Har list endpoint sirf apne tenant ka data de.
 func TestIsolationListsContainOnlyOwnTenant(t *testing.T) {

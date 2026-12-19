@@ -5,11 +5,11 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Amaidk7/gridpulse/internal/events"
+	"github.com/Amaidk7/gridpulse/internal/metrics"
+	"github.com/Amaidk7/gridpulse/internal/outbox"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/Amaidk7/gridpulse/internal/metrics"
-	"github.com/Amaidk7/gridpulse/internal/events"
-	"github.com/Amaidk7/gridpulse/internal/outbox"
 )
 
 const (

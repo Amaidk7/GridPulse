@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Amaidk7/gridpulse/internal/tracing"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/Amaidk7/gridpulse/internal/tracing"
 )
 
 type ctxKey struct{}

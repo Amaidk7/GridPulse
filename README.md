@@ -169,3 +169,6 @@ invalid-frame and frame-size limits.
 `cmd/` services and tools (api, ocpp-gateway, live-gateway, outbox-publisher, session-worker, monitor, smart-charging,
 migrate, admin, simulator, loadtest, chaos) · `internal/` packages · `migrations/` SQL (embedded into `cmd/migrate`) ·
 `frontend/` React + TypeScript · `deploy/` Prometheus, Grafana, Kubernetes · `docs/` runbooks, load tests, demo script.
+
+- Frontend dev tooling (vite/esbuild, used only by `npm run dev`) has an advisory whose fix is a major upgrade (vite 8).
+  It is not part of the production image, and CI audits production dependencies only.

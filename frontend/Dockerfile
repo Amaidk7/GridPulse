@@ -6,8 +6,12 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# nginx-unprivileged: non-root (UID 101), port 8080
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+# slim: nginx ke xslt/image-filter modules ke bina, matlab kam OS packages aur kam CVEs.
+# apk upgrade: base image banne ke baad aaye security fixes bhi.
+FROM nginxinc/nginx-unprivileged:stable-alpine-slim
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

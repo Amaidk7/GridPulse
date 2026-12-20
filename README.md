@@ -172,3 +172,5 @@ migrate, admin, simulator, loadtest, chaos) · `internal/` packages · `migratio
 
 - Frontend dev tooling (vite/esbuild, used only by `npm run dev`) has an advisory whose fix is a major upgrade (vite 8).
   It is not part of the production image, and CI audits production dependencies only.
+  - The "Simulator" page of the dashboard only works in the development setup (host simulator started with
+  `-control 127.0.0.1:9100`, frontend served by `npm run dev`). In the container stack it returns a clear 501.

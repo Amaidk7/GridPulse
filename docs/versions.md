@@ -12,6 +12,12 @@ Recorded on 2026-12-20. The source of truth is `go.mod`, `frontend/package-lock.
 ## Go libraries
 - franz-go: v1.22.4
 - golang.org/x/net: v0.64.0
+- golang.org/x/crypto: v0.60.0
+- github.com/jackc/pgx/v5: v5.13.0
+- github.com/gorilla/websocket: v1.5.3
+- github.com/redis/go-redis/v9: v9.24.1
+- github.com/prometheus/client_golang: v1.25.0
+- go.opentelemetry.io/otel: v1.48.0
 
 ## Frontend
 - React 18.3.1
